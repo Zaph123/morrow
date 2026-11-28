@@ -116,8 +116,23 @@ export function componentRuntime(initial = {}, options = {}) {
       DialogContent: ({ children, ...props }) => element('div', { ...props, children }),
     },
     '@/components/arc/toast-stack/toast-stack': { useToastStack: () => ({ toast() {} }), ToastStackProvider: 'div', ToastStack: 'div' },
-    '@/components/arc/breadcrumb/breadcrumb': { Breadcrumb: 'nav' },
+    '@/components/arc/breadcrumb/breadcrumb': {
+      Breadcrumb: ({ items, ariaLabel }) => element('nav', {
+        'aria-label': ariaLabel,
+        children: items.map((item) => element('li', { children: item.content ?? item.label })),
+      }),
+    },
     '@/components/arc/copy-button/copy-button': { CopyButton: 'button' },
+    '@/components/arc/select/select': {
+      Select: ({ id, label, options, value, onValueChange, ...props }) => element('select', {
+        ...props,
+        id,
+        'aria-label': label,
+        value,
+        onChange: (event) => onValueChange?.(event.target.value),
+        children: options.map((option) => element('option', { key: option.value, value: option.value, children: option.label })),
+      }),
+    },
     '@/components/workspace/save-status': {
       SaveStatus: ({ status, error, ...props }) => element('p', {
         ...props,

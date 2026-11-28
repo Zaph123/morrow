@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from "react"
 import { ChevronsLeft, ChevronsRight } from "lucide-react"
 
+import { MorrowLogo } from "@/components/brand/morrow-logo"
+import { MorrowMark } from "@/components/brand/morrow-mark"
 import { NavLink } from "@/components/layout/nav-link"
 import { NewIdeaLink } from "@/components/ideas/new-idea-link"
 import { Button } from "@/components/ui/button"
@@ -41,6 +43,15 @@ export function AppSidebar() {
       aria-label="Primary"
       data-collapsed={collapsed ? "true" : "false"}
     >
+      <div className={cn("mb-6 flex h-8 shrink-0 items-center", collapsed && "justify-center")}>
+        {collapsed ? (
+          <span role="img" aria-label="Morrow" className="flex">
+            <MorrowMark />
+          </span>
+        ) : (
+          <MorrowLogo />
+        )}
+      </div>
       <button
         type="button"
         className="sidebar-edge-rail"

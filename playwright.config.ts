@@ -4,6 +4,12 @@ const app = process.env.MORROW_BROWSER_APP === "1"
 const correction = process.env.MORROW_VISUAL_CORRECTION === "1"
 const phase3 = process.env.MORROW_PHASE_3 === "1"
 const phase4 = process.env.MORROW_PHASE_4 === "1"
+const phase4Artifacts = process.env.MORROW_PHASE4_ARTIFACT_DIR
+  ? `${process.env.MORROW_PHASE4_ARTIFACT_DIR}/test-results`
+  : "artifacts/phase-4/test-results"
+const phase4Results = process.env.MORROW_PHASE4_ARTIFACT_DIR
+  ? `${process.env.MORROW_PHASE4_ARTIFACT_DIR}/results.json`
+  : "artifacts/phase-4/results.json"
 
 export default defineConfig({
   testDir: "./tests/browser",
@@ -13,8 +19,8 @@ export default defineConfig({
   workers: 1,
   timeout: 45_000,
   expect: { timeout: 10_000 },
-  outputDir: phase4 ? "artifacts/phase-4/test-results" : phase3 ? "artifacts/phase-3/test-results" : "artifacts/phase-2/test-results",
-  reporter: [["list"], ["json", { outputFile: phase4 ? "artifacts/phase-4/results.json" : phase3 ? "artifacts/phase-3/results.json" : app ? (correction ? "artifacts/phase-2/correction-results.json" : "artifacts/phase-2/app-results.json") : "artifacts/phase-2/preflight-results.json" }]],
+  outputDir: phase4 ? phase4Artifacts : phase3 ? "artifacts/phase-3/test-results" : "artifacts/phase-2/test-results",
+  reporter: [["list"], ["json", { outputFile: phase4 ? phase4Results : phase3 ? "artifacts/phase-3/results.json" : app ? (correction ? "artifacts/phase-2/correction-results.json" : "artifacts/phase-2/app-results.json") : "artifacts/phase-2/preflight-results.json" }]],
   use: {
     channel: "msedge",
     headless: true,

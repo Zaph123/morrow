@@ -117,3 +117,13 @@ Home's action-card icon and heading direction intentionally uses category accent
 Do preserve written geometry and state contracts when export previews are incomplete. Do use one shared component for repeated responsibilities.
 
 Do not substitute a different Brain icon, use charcoal for enabled primary actions, or copy conflicting generated theme tokens from old exports. Do not use paper illustrations as profile avatars. Do not auto-apply AI proposals or permanent learning preferences.
+
+## Logo
+
+This section is the authoritative brand implementation reference for this repository. `public/brand/master.svg` is the locked, official Morrow brand symbol, rendered inline by `MorrowMark` and used in the sidebar, wordmark lockup and full-size application icons. `public/brand/optical16.svg` is the approved size-specific adaptation reserved for the browser favicon. Keep both approved paths and their slits unchanged.
+
+The product lockup is the mark plus lowercase **morrow** exclusively, using the existing DM Sans at weight 600 and letter spacing -0.025em. The broader brand identity permits a title-case alternate, but the product does not use it. Align the visible symbol to the text baseline, at about 1.3 times the font's cap height, with a 0.3em gap. Minimum mark artboard size is 24px in product UI.
+
+Inherit `currentColor` from existing tokens: charcoal #121316 on light surfaces, white on charcoal, and charcoal on lime #D4FC30. Never use lime alone on white. Standalone favicon and app-icon files use fixed brand fills. The favicon has a lime tile, corner radius 14/64, and a centered optical artboard at 69% of the tile. The Apple icon is full bleed and square; the operating system supplies its corner mask.
+
+Allow clear space of 8 grid units beyond the 64-unit artboard, with 4 units minimum in constrained product UI. Do not stretch, add effects, or modify the slit. No historical logo candidates or fallback assets may be used in production.

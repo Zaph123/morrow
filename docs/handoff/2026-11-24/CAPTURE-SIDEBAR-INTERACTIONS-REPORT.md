@@ -8,6 +8,8 @@ This approved interaction follow-up keeps the current route and both persistence
 
 Sidebar, empty-state, and mobile heading entry points share one capture controller and one `ResponsiveDialogDrawer` presentation wrapper. It shows the inspected UIArc Dialog on desktop and Bottom Sheet on narrow screens. The sheet opens at its compact detent with capture actions visible, and retains its accessible grab/collapse handle and drag behavior. Text selection and textarea scrolling are left to the native textarea; pointer drags beginning in text inputs do not move the sheet.
 
+**Home-aware sidebar entry (2026-11-28):** When the sidebar New idea action is invoked on `/`, it focuses the existing Home composer and does not open a duplicate dialog. On other routes, it continues to open the shared capture surface. This preserves Home’s inline capture and leaves its composer and save behavior unchanged.
+
 The feature controller calls the existing `createIdea` handler. Success clears and closes the capture surface, refreshes the Ideas collection, and shows “Saved on this device” with a View idea action. A failed write keeps the dialog and text open with an inline actionable error. Close, Escape, outside press, and a drag-to-dismiss request all use the same dirty-state guard. Unsaved text is cleared only after explicit Discard; Keep editing returns focus to the textarea. Text, focus, and selection survive switching between desktop and mobile presentations.
 
 ## Feedback and deletion

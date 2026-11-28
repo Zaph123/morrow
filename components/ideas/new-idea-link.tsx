@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react"
 import { useId } from "react"
+import { usePathname } from "next/navigation"
 
 import { useIdeaCapture } from "@/components/ideas/idea-capture-context"
 import { Button } from "@/components/ui/button"
@@ -15,7 +16,16 @@ type NewIdeaLinkProps = {
 /** Opens the shared capture controller without changing the current route. */
 export function NewIdeaLink({ collapsed = false, className }: NewIdeaLinkProps) {
   const tooltipId = useId()
+  const pathname = usePathname()
   const { openCapture } = useIdeaCapture()
+
+  function handleClick() {
+    if (pathname === "/") {
+      window.dispatchEvent(new Event("morrow:focus-home-capture"))
+      return
+    }
+    openCapture()
+  }
 
   return (
     <Button
@@ -29,7 +39,7 @@ export function NewIdeaLink({ collapsed = false, className }: NewIdeaLinkProps) 
       )}
       aria-label="New idea"
       aria-describedby={collapsed ? tooltipId : undefined}
-      onClick={openCapture}
+      onClick={handleClick}
     >
       <Plus className="size-4.5" aria-hidden />
       {collapsed ? null : <span>New idea</span>}

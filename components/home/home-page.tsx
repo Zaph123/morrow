@@ -137,6 +137,12 @@ export function HomePageClient() {
     };
   }, []);
 
+  useEffect(() => {
+    const focusCapture = () => textareaRef.current?.focus();
+    window.addEventListener("morrow:focus-home-capture", focusCapture);
+    return () => window.removeEventListener("morrow:focus-home-capture", focusCapture);
+  }, []);
+
   useLayoutEffect(() => {
     syncComposerHeight(
       composerHeight.current === COMPOSER_MIN_HEIGHT && !captureText,

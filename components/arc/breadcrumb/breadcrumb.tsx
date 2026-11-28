@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -11,6 +11,7 @@ export interface BreadcrumbItem {
   label: string;
   href?: string;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
+  content?: ReactNode;
 }
 
 export interface BreadcrumbProps {
@@ -55,7 +56,7 @@ export function Breadcrumb({ items, ariaLabel = "Breadcrumb" }: BreadcrumbProps)
                   </button>
                 ) : (
                   <span aria-current={current ? "page" : undefined} data-label={item.label} title={item.label}>
-                    {item.label}
+                    {item.content ?? item.label}
                   </span>
                 )}
               </motion.li>

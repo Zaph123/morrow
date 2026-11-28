@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import Script from "next/script"
 import localFont from "next/font/local"
 
@@ -20,12 +20,20 @@ const dmSans = localFont({
 })
 
 export const metadata: Metadata = {
+  applicationName: "Morrow",
+  appleWebApp: { title: "Morrow" },
+  manifest: "/manifest.webmanifest",
   title: {
     default: "Morrow",
     template: "%s · Morrow",
   },
   description:
     "Make something of today. A personal-first, AI-assisted content workspace.",
+}
+
+export const viewport: Viewport = {
+  // Matches the existing --background canvas token in globals.css.
+  themeColor: "#F5F5F7",
 }
 
 export default function RootLayout({
