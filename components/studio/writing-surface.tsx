@@ -5,10 +5,11 @@ import Link from "next/link"
 
 import { Breadcrumb } from "@/components/arc/breadcrumb/breadcrumb"
 import { CopyButton } from "@/components/arc/copy-button/copy-button"
+import { Select as ArcSelect } from "@/components/arc/select/select"
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control"
 import { SaveStatus, type SaveStatusKind } from "@/components/workspace/save-status"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 
 export type WritingPlatformOption = { value: string; label: string }
@@ -72,22 +73,27 @@ export function WritingSurface({
             <span aria-hidden="true">←</span>
           </Link>
           <div className="studio-editor-heading">
-            <div className="studio-editor-breadcrumb">
-              <Breadcrumb
-                items={[{ label: parentLabel, href: backHref }]}
-                ariaLabel="Draft location"
-              />
-              <span aria-hidden="true" className="studio-editor-separator">/</span>
-            </div>
             <label className="sr-only" htmlFor={titleId}>Draft title</label>
-            <Input
-              id={titleId}
-              className="studio-editor-title"
-              value={title}
-              onChange={(event) => onTitleChange(event.target.value)}
-              placeholder={titlePlaceholder || "Untitled draft"}
-              aria-describedby={description ? descriptionId : undefined}
-              autoComplete="off"
+            <Breadcrumb
+              items={[
+                { label: parentLabel, href: backHref },
+                {
+                  label: title || titlePlaceholder || "Untitled draft",
+                  content: (
+                    <Input
+                      id={titleId}
+                      className="studio-editor-title"
+                      value={title}
+                      onChange={(event) => onTitleChange(event.target.value)}
+                      size={Math.max(8, Math.min((title || titlePlaceholder || "Untitled draft").length, 40))}
+                      placeholder={titlePlaceholder || "Untitled draft"}
+                      aria-describedby={description ? descriptionId : undefined}
+                      autoComplete="off"
+                    />
+                  ),
+                },
+              ]}
+              ariaLabel="Draft location"
             />
           </div>
         </div>
@@ -106,20 +112,29 @@ export function WritingSurface({
       </header>
 
       <div className="studio-platform-row">
-        <label className="studio-platform-control" htmlFor={platformId}>
-          <span className="sr-only">Platform</span>
-          <Select
+        <SegmentedControl
+          className="studio-platform-control-desktop"
+          label="Platform"
+          value={platform ?? "__none"}
+          onValueChange={(value) => onPlatformChange(value === "__none" ? "" : value)}
+          options={platformOptions.map((option) => ({
+            value: option.value || "__none",
+            label: option.label,
+          }))}
+        />
+        <div className="studio-platform-control-mobile">
+          <ArcSelect
             id={platformId}
-            value={platform ?? ""}
-            onChange={(event) => onPlatformChange(event.target.value)}
-          >
-            {platformOptions.map((option) => (
-              <option key={option.value || "none"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        </label>
+            label="Platform"
+            className="studio-platform-select-trigger"
+            value={platform || "__none"}
+            onValueChange={(value) => onPlatformChange(value === "__none" ? "" : value)}
+            options={platformOptions.map((option) => ({
+              value: option.value || "__none",
+              label: option.label,
+            }))}
+          />
+        </div>
       </div>
 
       <section className="studio-writing-card" aria-label="Draft content">
@@ -192,10 +207,7 @@ export function WritingSurfaceState({
             <span aria-hidden="true">←</span>
           </Link>
           <div className="studio-editor-heading">
-            <div className="studio-editor-breadcrumb">
-              <Breadcrumb items={[{ label: parentLabel, href: backHref }]} ariaLabel="Draft location" />
-              <span aria-hidden="true" className="studio-editor-separator">/</span>
-            </div>
+            <Breadcrumb items={[{ label: parentLabel, href: backHref }]} ariaLabel="Draft location" />
             <h1 className="studio-editor-state-heading">{title}</h1>
           </div>
         </div>

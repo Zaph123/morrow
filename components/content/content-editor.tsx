@@ -34,7 +34,7 @@ type ContentEditorProps = {
 
 const PLATFORM_OPTIONS: WritingPlatformOption[] =
   [
-    { value: "", label: "Choose platform" },
+    { value: "", label: "No platform" },
     { value: "x", label: PLATFORM_LABELS.x },
     { value: "linkedin", label: PLATFORM_LABELS.linkedin },
     { value: "whatsapp", label: PLATFORM_LABELS.whatsapp },

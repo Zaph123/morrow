@@ -704,6 +704,14 @@ test("empty Home wording and idea detail mobile actions are clear", async ({ pag
   await expect(currentCrumb).toHaveAttribute("title", title)
   await expect(page.getByRole("button", { name: "Delete idea", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Develop in Studio" })).toBeVisible()
+  const ideaEditor = page.getByRole("textbox", { name: "Edit idea text" })
+  await ideaEditor.focus()
+  const ideaEditorFocusStyle = await ideaEditor.evaluate(element => ({
+    borderWidth: getComputedStyle(element).borderTopWidth,
+    outlineStyle: getComputedStyle(element).outlineStyle,
+    boxShadow: getComputedStyle(element).boxShadow,
+  }))
+  expect(ideaEditorFocusStyle).toEqual({ borderWidth: "0px", outlineStyle: "none", boxShadow: "none" })
   const crumbStyle = await currentCrumb.evaluate(element => ({
     lineClamp: getComputedStyle(element).webkitLineClamp,
     whiteSpace: getComputedStyle(element).whiteSpace,
@@ -712,6 +720,15 @@ test("empty Home wording and idea detail mobile actions are clear", async ({ pag
   expect(crumbStyle.lineClamp).toBe("none")
   expect(crumbStyle.whiteSpace).toBe("normal")
   await screenshot(page, "idea-detail-mobile-readable-actions")
+})
+
+test("sidebar New idea focuses Home capture instead of opening the dialog", async ({ page }) => {
+  await seed(page, { ...fixture, "morrow:ideas": "[]", "morrow:content": "[]" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/")
+  await page.locator(".app-sidebar").getByRole("button", { name: "New idea" }).click()
+  await expect(page.getByRole("textbox", { name: "Capture an idea" })).toBeFocused()
+  await expect(page.getByRole("dialog", { name: "New idea" })).toHaveCount(0)
 })
 
 test("capture keeps its draft and usable focus while switching responsive surfaces", async ({ page }) => {

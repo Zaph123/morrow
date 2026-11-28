@@ -21,7 +21,7 @@ import {
 import type { ContentItem, ContentPlatform, Idea } from "@/types"
 
 const PLATFORMS: WritingPlatformOption[] = [
-  { value: "", label: "Choose platform" },
+  { value: "", label: "No platform" },
   { value: "x", label: "X" },
   { value: "linkedin", label: "LinkedIn" },
   { value: "whatsapp-status", label: "WhatsApp Status" },

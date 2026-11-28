@@ -455,7 +455,7 @@ body:has(.home-actions) {
 /* Phase 4: manual Studio writing surface, scoped to the two existing editor families. */
 .studio-writing-surface {
   width: 100%;
-  max-width: 44rem;
+  max-width: 47.5rem;
   min-width: 0;
   margin-inline: auto;
   padding-bottom: var(--space-5);
@@ -463,8 +463,7 @@ body:has(.home-actions) {
 .studio-editor-toolbar,
 .studio-editor-identity,
 .studio-editor-actions,
-.studio-editor-heading,
-.studio-editor-breadcrumb {
+.studio-editor-heading {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -474,24 +473,26 @@ body:has(.home-actions) {
   gap: var(--space-4);
 }
 .studio-editor-identity { flex: 1 1 auto; gap: var(--space-3); }
-.studio-editor-heading { gap: var(--space-2); }
-.studio-editor-breadcrumb { gap: var(--space-2); flex: none; }
-.studio-editor-separator { color: var(--muted-foreground); }
+.studio-editor-heading { flex: 1 1 auto; }
+.studio-editor-heading .morrow-breadcrumb li:last-child { overflow: visible; }
+.studio-editor-heading .morrow-breadcrumb li:last-child > span { display: inline-flex; overflow: visible; }
 .studio-editor-back { display: none; }
 .studio-editor-title {
-  width: min(22rem, 34vw);
-  min-width: 8rem;
-  height: 2.75rem;
-  padding-inline: var(--space-2);
-  border-color: transparent;
+  width: auto;
+  min-width: 0;
+  max-width: min(32rem, 40vw);
+  height: 1.75rem;
+  padding-inline: 4px;
+  border: 0;
   background: transparent;
   border-radius: var(--radius-row);
-  font-size: 1.125rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 1.5rem;
+  line-height: 1.125rem;
+  field-sizing: content;
 }
 .studio-editor-title::placeholder { color: var(--foreground); opacity: 1; }
-.studio-editor-title:hover { border-color: var(--border); }
+.studio-editor-title:hover { border: 0; }
 .studio-editor-actions { gap: var(--space-3); }
 .studio-editor-save-status {
   flex: none;
@@ -499,34 +500,153 @@ body:has(.home-actions) {
   white-space: nowrap;
 }
 .studio-editor-copy { flex: none; min-height: 2.5rem; }
-.studio-editor-platform-placeholder { display: none; }
+.studio-platform-control-mobile {
+  display: none;
+  --surface: var(--card);
+  --surface-muted: var(--secondary);
+  --surface-raised: var(--card);
+  --text-muted: var(--muted-foreground);
+  --border-strong: var(--border-hover);
+  --control-height-md: 2.75rem;
+  --shadow-floating: var(--elevation-floating);
+  --text-sm: 14px;
+  --text-xs: 12px;
+  --duration-instant: var(--motion-quick);
+  --duration-fast: var(--motion-quick);
+  --duration-standard: var(--motion-standard);
+  --duration-spring: var(--motion-panel);
+  --ease-enter: var(--ease-standard);
+  --ease-spring: var(--ease-standard);
+}
+.studio-platform-control-desktop { min-width: 0; }
+.studio-platform-select-trigger { width: min(100%, 13rem); }
+.studio-platform-select-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.morrow-uia-select-field { display: grid; min-width: 0; gap: var(--space-2); }
+.morrow-uia-select-label { font-size: var(--text-sm); font-weight: 500; }
+.morrow-uia-select-trigger {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: var(--control-height-md);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .morrow-uia-select-trigger:hover:not([data-disabled]) { border-color: var(--border-strong); background: var(--surface-muted); }
+}
+.morrow-uia-select-trigger:active:not([data-disabled]),
+.morrow-uia-select-trigger[data-state="open"] { border-color: var(--border-strong); background: var(--surface-muted); }
+.morrow-uia-select-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.morrow-uia-select-trigger[data-disabled] { opacity: .5; cursor: not-allowed; }
+.morrow-uia-select-value { display: grid; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr); }
+.morrow-uia-select-value > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.morrow-uia-select-value > [data-placeholder] { color: var(--muted-foreground); }
+.morrow-uia-select-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.morrow-uia-select-chevron { display: inline-flex; flex: 0 0 auto; color: var(--muted-foreground); transition: transform var(--duration-spring) var(--ease-spring); }
+.morrow-uia-select-trigger[data-state="open"] .morrow-uia-select-chevron { transform: rotate(180deg); }
+.morrow-uia-select-hint { color: var(--muted-foreground); font-size: var(--text-xs); }
+.morrow-uia-select-content {
+  --menu-x: 0px;
+  --menu-y: -6px;
+  --surface-raised: var(--card);
+  --surface-muted: var(--secondary);
+  --text-muted: var(--muted-foreground);
+  --shadow-floating: var(--elevation-floating);
+  --text-sm: 14px;
+  --text-xs: 12px;
+  --duration-instant: var(--motion-quick);
+  --duration-fast: var(--motion-quick);
+  --duration-standard: var(--motion-standard);
+  --duration-spring: var(--motion-panel);
+  --ease-enter: var(--ease-standard);
+  --ease-spring: var(--ease-standard);
+  box-sizing: border-box;
+  z-index: 1000;
+  width: var(--radix-select-trigger-width);
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(24rem, calc(100vw - 20px));
+  max-height: min(320px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-control) + 2px);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: var(--shadow-floating);
+  transform-origin: var(--radix-select-content-transform-origin);
+  animation: morrow-uia-select-in var(--duration-standard) var(--ease-enter) both;
+}
+.morrow-uia-select-content[data-side="top"] { --menu-y: 6px; }
+.morrow-uia-select-content[data-side="left"] { --menu-x: 6px; --menu-y: 0px; }
+.morrow-uia-select-content[data-side="right"] { --menu-x: -6px; --menu-y: 0px; }
+.morrow-uia-select-content[data-state="closed"] { animation: morrow-uia-select-out var(--duration-instant) var(--ease-standard) both; }
+.morrow-uia-select-viewport { padding: 2px 0; }
+.morrow-uia-select-item {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 34px 0 11px;
+  border-radius: calc(var(--radius-control) - 4px);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  cursor: default;
+  outline: none;
+  user-select: none;
+  transition: background-color var(--duration-instant) var(--ease-standard), color var(--duration-instant) var(--ease-standard);
+}
+.morrow-uia-select-item[data-highlighted] { background: var(--surface-muted); }
+.morrow-uia-select-item[data-disabled] { opacity: .45; }
+.morrow-uia-select-indicator { position: absolute; right: 10px; display: inline-flex; align-items: center; color: var(--foreground); animation: morrow-uia-select-indicator-in var(--duration-standard) var(--ease-enter) 40ms both; }
+.morrow-uia-select-scroll-button { display: grid; height: 28px; place-items: center; color: var(--muted-foreground); }
+@keyframes morrow-uia-select-in { from { opacity: 0; transform: translate(var(--menu-x), var(--menu-y)) scale(.97); } }
+@keyframes morrow-uia-select-out { to { opacity: 0; transform: translate(calc(var(--menu-x) / 2), calc(var(--menu-y) / 2)) scale(.98); } }
+@keyframes morrow-uia-select-indicator-in { from { opacity: 0; transform: scale(.7); filter: blur(2px); } }
+@media (prefers-reduced-transparency: reduce) { .morrow-uia-select-content { background: var(--surface-raised); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .morrow-uia-select-trigger, .morrow-uia-select-chevron, .morrow-uia-select-item { transition: none; }
+  .morrow-uia-select-content { animation: morrow-uia-select-fade var(--duration-instant) var(--ease-standard) both; }
+  .morrow-uia-select-content[data-state="closed"] { animation: morrow-uia-select-fade-out var(--duration-instant) var(--ease-standard) both; }
+  .morrow-uia-select-indicator { animation: none; }
+}
+@keyframes morrow-uia-select-fade { from { opacity: 0; } }
+@keyframes morrow-uia-select-fade-out { to { opacity: 0; } }
 .studio-platform-row {
   display: flex;
   justify-content: center;
-  margin-block: var(--space-3) var(--space-2);
+  margin-block: var(--space-3) 1.375rem;
 }
-.studio-platform-control select {
-  width: auto;
-  min-width: 11rem;
-  height: 2.5rem;
-  border-radius: var(--radius-control);
-  background-color: var(--secondary);
-  text-align: center;
-}
+.studio-editor-platform-placeholder { display: none; }
 .studio-writing-card {
   display: flex;
   min-width: 0;
-  min-height: 18.5rem;
+  min-height: 23rem;
   flex-direction: column;
   padding: var(--space-5) var(--space-6) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-dialog);
   background: var(--card);
-}
-.studio-writing-card:has(.studio-writing-body:focus-visible) {
-  border-color: var(--ring);
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .studio-writing-body {
   flex: 1 1 auto;
@@ -622,7 +742,7 @@ body:has(.home-actions) {
 .studio-editor-skeleton-platform { width: 11rem; height: 2.5rem; }
 .studio-editor-skeleton-paper {
   display: flex;
-  min-height: 15rem;
+  min-height: 23rem;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-6);
@@ -778,6 +898,9 @@ a.studio-resume-card:focus-visible { outline: 2px solid var(--ring); outline-off
 
 @media (max-width: 767px) {
   body:has(.studio-route) .mobile-top-bar { display: none; }
+  body:has(.studio-writing-surface) .mobile-top-bar { display: none; }
+  .studio-platform-control-desktop { display: none; }
+  .studio-platform-control-mobile { display: block; }
 }
 
 @media (max-width: 767px) {
@@ -795,15 +918,17 @@ a.studio-resume-card:focus-visible { outline: 2px solid var(--ring); outline-off
     font-size: 1.5rem;
   }
   .studio-editor-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .studio-editor-breadcrumb { display: none; }
   .studio-editor-heading { flex: 1; }
-  .studio-editor-title { width: 100%; min-width: 0; height: 2.75rem; font-size: 1.125rem; }
+  .studio-writing-surface:has(.studio-editor-state-heading) .studio-editor-heading > .morrow-breadcrumb { display: none; }
+  .studio-editor-heading .morrow-breadcrumb li:first-child { display: none; }
+  .studio-editor-heading .morrow-breadcrumb li:last-child > svg { display: none; }
+  .studio-editor-title { max-width: 56vw; height: 2rem; font-size: 1.125rem; }
   .studio-editor-actions { width: 100%; gap: var(--space-2); }
   .studio-editor-save-status { flex: 1; max-width: none; text-align: left; white-space: normal; }
   .studio-editor-copy { width: 2.75rem; height: 2.75rem; justify-content: center; padding: 0; }
   .studio-editor-copy .morrow-copy-button__label { display: none; }
-  .studio-platform-row { justify-content: center; margin-block: var(--space-4); }
-  .studio-platform-control select { width: min(100%, 13rem); }
+  .studio-platform-row { justify-content: center; margin-block: var(--space-3) var(--space-2); }
+  .studio-platform-control-mobile { width: min(100%, 10rem); }
   .studio-writing-card { min-height: 17rem; padding: var(--space-4); border-radius: var(--radius-panel); }
   .studio-writing-body { min-height: 8rem; padding-inline: 0; font-size: 1rem; }
   .studio-writing-footer { font-size: var(--text-xs); }
@@ -1240,13 +1365,19 @@ a.studio-resume-card:focus-visible { outline: 2px solid var(--ring); outline-off
   background: var(--card);
 }
 .idea-text-field {
-  border-color: transparent;
+  border: 0;
   background: var(--card);
   padding: 0;
   font-size: 17px;
   line-height: 26px;
   min-height: 104px;
   field-sizing: content;
+}
+.idea-text-field:focus,
+.idea-text-field:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
 }
 .idea-captured {
   flex-wrap: wrap;
