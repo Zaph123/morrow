@@ -31,7 +31,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   return (
     <ToastStackProvider>
       <IdeaCaptureProvider>
-        <div className="flex min-h-full flex-1 bg-background text-foreground">
+        <div className="workspace-shell flex min-h-full flex-1 bg-background text-foreground">
           <Suspense fallback={<SidebarFallback />}>
             <AppSidebar />
           </Suspense>

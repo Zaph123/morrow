@@ -106,6 +106,7 @@ export function componentRuntime(initial = {}, options = {}) {
   const overrides = {
     react,
     'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'fragment' },
+    '@radix-ui/react-tabs': { Root: 'div', List: 'div', Trigger: 'button', Content: 'div' },
     'next/link': { __esModule: true, default: 'a' },
     'next/navigation': { useRouter: () => navigation, useSearchParams: () => new URLSearchParams(options.query ?? '') },
     '@base-ui/react/alert-dialog': { AlertDialog: { Root: 'alert-dialog-root', Portal: 'portal', Backdrop: 'alert-dialog-backdrop', Popup: 'alert-dialog-popup', Title: 'alert-dialog-title', Description: 'alert-dialog-description' } },

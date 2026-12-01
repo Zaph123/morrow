@@ -122,14 +122,234 @@ async function capture(page: Page, name: string, sourceRelativePath: string, roo
   await comparisonPage.close()
 }
 
+async function captureDiscuss(page: Page, name: string) {
+  const viewport = page.viewportSize()!
+  await page.evaluate(() => document.fonts.ready)
+  const outputDir = resolve(process.env.MORROW_PHASE4_ARTIFACT_DIR ?? "artifacts/phase-4")
+  mkdirSync(outputDir, { recursive: true })
+  writeFileSync(resolve(outputDir, `${name}.png`), await page.screenshot({ animations: "disabled" }))
+  const measurements = await page.evaluate(() => {
+    const selectors = [".studio-editor-composition", ".studio-editor-main", ".studio-discuss-dock", ".studio-discuss-dock-header", ".studio-discuss-content", ".studio-discuss-thread", ".studio-discuss-invitation", ".studio-discuss-composer", ".studio-discuss-suggestions"]
+    return Object.fromEntries(selectors.map((selector) => {
+      const node = document.querySelector(selector)
+      if (!node) return [selector, null]
+      const style = getComputedStyle(node)
+      return [selector, { bounds: node.getBoundingClientRect().toJSON(), display: style.display, overflowY: style.overflowY, minHeight: style.minHeight, background: style.backgroundColor, border: style.border, padding: style.padding }]
+    }))
+  })
+  writeFileSync(resolve(outputDir, `${name}-measurements.json`), JSON.stringify({ viewport, measured: measurements }, null, 2))
+}
+
+async function injectPopulatedDiscussFixture(page: Page, selector: string) {
+  await page.locator(selector).evaluate((root) => {
+    const composer = root.querySelector(".studio-discuss-composer")?.cloneNode(true)
+    const thread = document.createElement("div")
+    thread.className = "studio-discuss-thread"
+    thread.setAttribute("aria-label", "Synthetic populated conversation fixture")
+    const messages = document.createElement("div")
+    messages.className = "studio-discuss-messages"
+    const entries = [
+      { role: "user", text: "Can you make the opening more direct? It takes a while to reach the point." },
+      { role: "assistant", text: "A clearer opening could lead with the contrast:", proposal: "Clarity is harder to measure than speed, but it changes what we notice before we begin." },
+      ...Array.from({ length: 20 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", text: `Fixture message ${index + 1}. A longer example checks independent thread scrolling and message wrapping at this viewport.` })),
+    ]
+    for (const [index, entry] of entries.entries()) {
+      const article = document.createElement("article")
+      article.className = `studio-discuss-message studio-discuss-message--${entry.role}`
+      article.dataset.fixtureId = `isolated-${index}`
+      const text = document.createElement("p")
+      text.textContent = entry.text
+      article.append(text)
+      if ("proposal" in entry && entry.proposal) {
+        const proposal = document.createElement("section")
+        proposal.className = "studio-discuss-proposal"
+        proposal.setAttribute("aria-label", "Suggested edit, not in your draft")
+        const label = document.createElement("p")
+        label.className = "studio-discuss-proposal-label"
+        label.textContent = "Suggested edit · Not in your draft"
+        const proposedText = document.createElement("p")
+        proposedText.textContent = entry.proposal
+        proposal.append(label, proposedText)
+        article.append(proposal)
+      }
+      messages.append(article)
+    }
+    thread.append(messages)
+    root.replaceChildren(thread, ...(composer ? [composer] : []))
+    root.setAttribute("data-conversation-state", "populated")
+  })
+}
+
 test.beforeEach(async ({ page }) => {
   await seed(page)
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort())
 })
 
-test("Studio opens its reference-based start page and resumes only legacy Studio drafts", async ({ page }) => {
+test("Studio uses viewport-sized desktop Discuss at desktop and tablet widths", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1024 })
-  await page.goto("/studio")
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+
+  const dock = page.getByRole("complementary", { name: "Discuss" })
+  const writeArea = page.getByRole("textbox", { name: "Draft content" })
+  const prompt = page.getByRole("textbox", { name: "Message" }).first()
+  const toggle = page.getByRole("button", { name: "Discuss", exact: true })
+
+  for (const width of [1280, 1310, 1440]) {
+    await page.setViewportSize({ width, height: 1024 })
+    await expect(dock).toBeVisible()
+    await expect(writeArea).toBeVisible()
+    await expect(page.locator(".studio-editor-view-tabs")).toBeHidden()
+    await expect(toggle).toBeVisible()
+    const geometry = await page.evaluate(() => {
+      const dockNode = document.querySelector<HTMLElement>(".studio-discuss-dock")!
+      const composition = document.querySelector<HTMLElement>(".studio-editor-composition")!
+      const actions = document.querySelector<HTMLElement>(".studio-editor-actions")!
+      const actionChildren = Array.from(actions.children, (child) => child.getBoundingClientRect())
+      return {
+        dockWidth: dockNode.getBoundingClientRect().width,
+        dockHeight: dockNode.getBoundingClientRect().height,
+        dockRight: dockNode.getBoundingClientRect().right,
+        compositionRight: composition.getBoundingClientRect().right,
+        actionsRight: Math.max(...actionChildren.map((bounds) => bounds.right)),
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        documentWidth: document.documentElement.scrollWidth,
+      }
+    })
+    expect(geometry.dockRight).toBeCloseTo(geometry.compositionRight, 0)
+    expect(geometry.dockHeight).toBe(geometry.viewportHeight)
+    expect(geometry.actionsRight).toBeLessThanOrEqual(geometry.dockRight - geometry.dockWidth)
+    expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewportWidth)
+    if (width === 1280) {
+      expect(geometry.dockWidth).toBe(360)
+    }
+    await captureDiscuss(page, `studio-discuss-empty-open-${width}`)
+  }
+
+  await page.setViewportSize({ width: 1280, height: 1024 })
+  const draftText = await writeArea.inputValue()
+  const longPrompt = "Please help me consider whether this opening is clear and how its central contrast could be made more direct. ".repeat(5)
+  await prompt.fill(longPrompt)
+  await expect(prompt).toBeVisible()
+  await page.getByRole("button", { name: "Close Discuss panel" }).click()
+  await expect(dock).toBeHidden()
+  await expect(writeArea).toHaveValue(draftText)
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await capture(page, "studio-discuss-empty-desktop-closed-comparison", "source-a/reference-export/studio_desktop_discuss_closed/screen.png")
+
+  await toggle.click()
+  await expect(dock).toBeVisible()
+  await expect(prompt).toHaveValue(longPrompt)
+  await expect(writeArea).toHaveValue(draftText)
+  await captureDiscuss(page, "studio-discuss-empty-reopened-1280")
+
+  const saveButton = page.getByRole("button", { name: "Save changes" })
+  const closeButton = page.getByRole("button", { name: "Close Discuss panel" })
+  await saveButton.focus()
+  await page.keyboard.press("Tab")
+  await expect(toggle).toBeFocused()
+  await expect.poll(() => toggle.evaluate((node) => node.matches(":focus-visible"))).toBe(true)
+  await page.keyboard.press("Space")
+  await expect(dock).toBeHidden()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(writeArea).toHaveValue(draftText)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true)
+  await expect(toggle).toHaveCSS("transition-duration", "0s")
+
+  await toggle.click()
+  await expect(dock).toBeVisible()
+  await closeButton.focus()
+  await page.keyboard.press("Enter")
+  await expect(dock).toBeHidden()
+  await toggle.click()
+  await expect(dock).toBeVisible()
+  await toggle.click()
+  await expect(dock).toBeHidden()
+  await capture(page, "studio-discuss-empty-desktop-closed-by-toggle", "source-a/reference-export/studio_desktop_discuss_closed/screen.png")
+  await toggle.click()
+  await expect(dock).toBeVisible()
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(dock).toBeVisible()
+  await expect(writeArea).toBeVisible()
+  await expect(page.locator(".studio-editor-view-tabs")).toBeHidden()
+  await expect(page.locator(".workspace-shell > .app-sidebar")).toHaveCSS("width", "72px")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.setViewportSize({ width: 768, height: 900 })
+  await expect(dock).toBeVisible()
+  await expect(writeArea).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await captureDiscuss(page, "studio-discuss-tablet-768")
+
+  await page.setViewportSize({ width: 390, height: 903 })
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+  await expect(dock).toBeHidden()
+  await expect(page.getByRole("tab", { name: "Write" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: /Discuss/ })).toBeVisible()
+  await captureDiscuss(page, "studio-editor-write-mobile")
+  await page.getByRole("tab", { name: /Discuss/ }).click()
+  await expect(page.getByRole("heading", { name: "What would you like to work on?" })).toBeVisible()
+  const mobilePrompt = page.getByRole("textbox", { name: "Message" }).last()
+  await expect(mobilePrompt).toBeVisible()
+  await expect(page.getByRole("textbox", { name: "Draft content" })).toBeHidden()
+  const mobileThread = page.locator(".studio-editor-view-panel[data-state='active'] .studio-discuss-thread")
+  await mobilePrompt.fill("Please help me think through this draft while the mobile keyboard is open.")
+  await page.setViewportSize({ width: 390, height: 520 })
+  expect(await mobileThread.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+  await mobilePrompt.scrollIntoViewIfNeeded()
+  await expect(mobilePrompt).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 903 })
+  await mobilePrompt.fill("")
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await captureDiscuss(page, "studio-discuss-empty-mobile")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test("Studio populated Discuss fixtures retain the Stitch conversation hierarchy", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1024 })
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+  await injectPopulatedDiscussFixture(page, ".studio-discuss-dock .studio-discuss-content")
+  await expect(page.locator(".studio-discuss-thread[aria-label='Synthetic populated conversation fixture']")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Suggested edit, not in your draft" })).toBeVisible()
+  const desktopThread = page.locator(".studio-discuss-dock .studio-discuss-thread")
+  const desktopScroll = await desktopThread.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }))
+  expect(desktopScroll.scrollHeight).toBeGreaterThan(desktopScroll.clientHeight)
+  const desktopComposer = await page.locator(".studio-discuss-dock .studio-discuss-composer").boundingBox()
+  const desktopDock = await page.locator(".studio-discuss-dock").boundingBox()
+  expect(desktopComposer).not.toBeNull()
+  expect(desktopDock).not.toBeNull()
+  expect(desktopComposer!.y + desktopComposer!.height).toBeLessThanOrEqual(desktopDock!.y + desktopDock!.height)
+  await capture(page, "studio-discuss-populated-desktop-comparison", "source-b/reference-export/studio_desktop_canonical/screen.png")
+
+  await page.setViewportSize({ width: 390, height: 903 })
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+  await page.getByRole("tab", { name: /Discuss/ }).click()
+  await injectPopulatedDiscussFixture(page, ".studio-editor-view-panel[data-state='active'] .studio-discuss-content")
+  await expect(page.locator(".studio-discuss-thread[aria-label='Synthetic populated conversation fixture']")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Suggested edit, not in your draft" })).toBeVisible()
+  const mobilePopulatedThread = page.locator(".studio-editor-view-panel[data-state='active'] .studio-discuss-thread[aria-label='Synthetic populated conversation fixture']")
+  expect(await mobilePopulatedThread.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+  await mobilePopulatedThread.evaluate((node) => { node.scrollTop = node.scrollHeight })
+  const mobileComposer = await page.locator(".studio-editor-view-panel[data-state='active'] .studio-discuss-composer").boundingBox()
+  const mobilePanel = await page.locator(".studio-editor-view-panel[data-state='active']").boundingBox()
+  expect(mobileComposer).not.toBeNull()
+  expect(mobilePanel).not.toBeNull()
+  expect(mobileComposer!.y + mobileComposer!.height).toBeLessThanOrEqual(mobilePanel!.y + mobilePanel!.height)
+  await mobilePopulatedThread.evaluate((node) => { node.scrollTop = 0 })
+  await capture(page, "studio-discuss-populated-mobile-comparison", "source-a/reference-export/studio_mobile_discuss/screen.png")
+})
+
+test("Studio opens its reference-based start page and resumes only legacy Studio drafts", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1024 })
+  await page.goto("/")
+  const studioNavLink = page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Studio" })
+  await expect(studioNavLink).toHaveAttribute("href", "/studio")
+  await studioNavLink.click()
+  await expect(page).toHaveURL(/\/studio$/)
   await expect(page.getByRole("heading", { name: "Make room for your next draft." })).toBeVisible()
   await expect(page.getByRole("link", { name: "Start writing" })).toHaveAttribute("href", "/studio/new")
   await expect(page.getByRole("link", { name: /Speed vs clarity/ })).toHaveAttribute("href", "/studio?contentId=legacy-draft")
@@ -159,6 +379,34 @@ test("Studio opens its reference-based start page and resumes only legacy Studio
   await waitForEditor(page)
   await expect(page.locator(".mobile-top-bar")).toBeHidden()
   await expect(page.getByRole("navigation", { name: "Primary destinations" })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Write" })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("textbox", { name: "Draft title" })).toHaveValue("")
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+  await expect(page.getByRole("textbox", { name: "Draft title" })).toHaveValue("Speed vs clarity")
+  await page.getByRole("tab", { name: /Discuss/ }).click()
+  await expect(page.getByRole("heading", { name: "What would you like to work on?" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Strengthen the opening" })).toBeVisible()
+  await page.keyboard.press("ArrowLeft")
+  await expect(page.getByRole("tab", { name: "Write" })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("textbox", { name: "Draft content" })).toHaveValue(/Most tools are built to help you finish faster/)
+  await page.keyboard.press("ArrowRight")
+  await expect(page.getByRole("tab", { name: /Discuss/ })).toHaveAttribute("aria-selected", "true")
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await captureDiscuss(page, "studio-discuss-empty-mobile")
+
+  await page.setViewportSize({ width: 1600, height: 1024 })
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+  await expect(page.getByRole("textbox", { name: "Draft title" })).toHaveValue("Speed vs clarity")
+  const discussDock = page.getByRole("complementary", { name: "Discuss" })
+  await expect(discussDock).toBeVisible()
+  await expect(discussDock.getByRole("heading", { name: "What would you like to work on?" })).toBeVisible()
+  await captureDiscuss(page, "studio-discuss-empty-desktop")
+  await page.getByRole("button", { name: "Close Discuss panel" }).click()
+  await expect(discussDock).toBeHidden()
+  await page.getByRole("button", { name: /Discuss/ }).click()
+  await expect(discussDock).toBeVisible()
 })
 
 test("legacy blank draft from Home keeps its store and saves full text", async ({ page }) => {

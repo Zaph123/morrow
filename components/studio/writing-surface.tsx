@@ -1,12 +1,15 @@
 "use client"
 
-import { useId, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import Link from "next/link"
+import { MessageCircle } from "lucide-react"
 
 import { Breadcrumb } from "@/components/arc/breadcrumb/breadcrumb"
 import { CopyButton } from "@/components/arc/copy-button/copy-button"
 import { Select as ArcSelect } from "@/components/arc/select/select"
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs"
+import { DiscussContent, DiscussDock } from "@/components/studio/discuss-panel"
 import { SaveStatus, type SaveStatusKind } from "@/components/workspace/save-status"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -63,10 +66,28 @@ export function WritingSurface({
   const platformId = useId()
   const bodyId = useId()
   const descriptionId = useId()
+  const discussId = useId()
+  const [desktopDiscussOpen, setDesktopDiscussOpen] = useState(true)
+  const [discussPrompt, setDiscussPrompt] = useState("")
+  const [activeView, setActiveView] = useState("write")
+  const isBlankDraft = !title.trim() && !body.trim()
+  const compactSaveLabel = saveLabel === "Save changes" || saveLabel === "Save draft" ? "Save" : saveLabel
+
+  useEffect(() => {
+    const desktopViewport = window.matchMedia("(min-width: 768px)")
+    const showWritingView = () => {
+      if (desktopViewport.matches) setActiveView("write")
+    }
+    showWritingView()
+    desktopViewport.addEventListener("change", showWritingView)
+    return () => desktopViewport.removeEventListener("change", showWritingView)
+  }, [])
 
   return (
     <section className="studio-writing-surface" aria-label="Draft editor">
-      <header className="studio-editor-toolbar">
+      <div className={`studio-editor-composition${desktopDiscussOpen ? " has-discuss" : ""}`}>
+        <div className="studio-editor-main">
+        <header className="studio-editor-toolbar">
         {description && <span className="sr-only" id={descriptionId}>{description}</span>}
         <div className="studio-editor-identity">
           <Link className="studio-editor-back" href={backHref} aria-label={backLabel}>
@@ -105,12 +126,33 @@ export function WritingSurface({
             disabled={!body.trim()}
             className="studio-editor-copy"
           />
-          <Button type="button" onClick={onSave} disabled={saveDisabled}>
-            {saveLabel}
+          <Button type="button" onClick={onSave} disabled={saveDisabled} aria-label={saveLabel}>
+            <span className="studio-save-label-full">{saveLabel}</span>
+            <span className="studio-save-label-compact">{compactSaveLabel}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            className="studio-discuss-toggle"
+            aria-expanded={desktopDiscussOpen}
+            aria-controls={discussId}
+            onClick={() => setDesktopDiscussOpen((open) => !open)}
+          >
+            <MessageCircle aria-hidden="true" />
+            Discuss
+            <span className="studio-discuss-status-dot" aria-hidden="true" />
           </Button>
         </div>
-      </header>
+        </header>
 
+        <Tabs value={activeView} onValueChange={setActiveView} className="studio-editor-views">
+          <TabsList className="studio-editor-view-tabs" aria-label="Editor view">
+            <TabsTrigger value="write" className="studio-editor-view-tab">Write</TabsTrigger>
+            <TabsTrigger value="discuss" className="studio-editor-view-tab">
+              Discuss <span className="studio-discuss-status-dot" aria-hidden="true" />
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="write" className="studio-editor-view-panel">
       <div className="studio-platform-row">
         <SegmentedControl
           className="studio-platform-control-desktop"
@@ -155,6 +197,26 @@ export function WritingSurface({
           <span aria-label={`${body.length} characters`}>{body.length} characters</span>
         </footer>
       </section>
+          </TabsContent>
+          <TabsContent value="discuss" className="studio-editor-view-panel">
+            <DiscussContent
+              id={`${discussId}-mobile`}
+              isBlankDraft={isBlankDraft}
+              prompt={discussPrompt}
+              onPromptChange={setDiscussPrompt}
+            />
+          </TabsContent>
+        </Tabs>
+        </div>
+        <DiscussDock
+          id={discussId}
+          hidden={!desktopDiscussOpen}
+          isBlankDraft={isBlankDraft}
+          prompt={discussPrompt}
+          onPromptChange={setDiscussPrompt}
+          onClose={() => setDesktopDiscussOpen(false)}
+        />
+      </div>
     </section>
   )
 }
