@@ -17,6 +17,7 @@ export function localRuntime(initial = {}, overrides = {}) {
       history: { state: null, replaceState() {} },
       requestAnimationFrame(callback) { callback(); return 1; },
       cancelAnimationFrame() {},
+      matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; },
       addEventListener() {}, removeEventListener() {},
     }, localStorage: storage,
     queueMicrotask, console, confirm: () => true,
@@ -37,6 +38,13 @@ export function localRuntime(initial = {}, overrides = {}) {
     modules.set(absolute, loadedModule);
     const requireModule = (name) => {
       if (Object.hasOwn(overrides, name)) return overrides[name];
+      if (name.endsWith('.module.css')) {
+        const stylesheet = path.resolve(path.dirname(absolute), name);
+        const source = fs.readFileSync(stylesheet, 'utf8');
+        const classNames = new Set(Array.from(source.matchAll(/\.([A-Za-z_][\w-]*)/g), match => match[1]));
+        // Controller tests need stable class strings for React trees; actual CSS Module compilation and application are verified in Edge.
+        return Object.fromEntries(Array.from(classNames, className => [className, className]));
+      }
       const base = name.startsWith('@/') ? path.resolve(name.slice(2)) : path.resolve(path.dirname(absolute), name);
       const resolved = ['', '.ts', '.tsx'].map((suffix) => base + suffix).find((file) => fs.existsSync(file));
       if (!resolved) throw new Error(`Unexpected test import: ${name}`);
@@ -106,6 +114,7 @@ export function componentRuntime(initial = {}, options = {}) {
   const overrides = {
     react,
     'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'fragment' },
+    '@radix-ui/react-tabs': { Root: 'div', List: 'div', Trigger: 'button', Content: 'div' },
     'next/link': { __esModule: true, default: 'a' },
     'next/navigation': { useRouter: () => navigation, useSearchParams: () => new URLSearchParams(options.query ?? '') },
     '@base-ui/react/alert-dialog': { AlertDialog: { Root: 'alert-dialog-root', Portal: 'portal', Backdrop: 'alert-dialog-backdrop', Popup: 'alert-dialog-popup', Title: 'alert-dialog-title', Description: 'alert-dialog-description' } },
@@ -212,7 +221,7 @@ export function componentRuntime(initial = {}, options = {}) {
   return { ...runtime, nodes, render,
     async mount(filename, name, props = {}) { root = element(runtime.load(filename)[name], props); return render(); },
     async click(label) {
-      const button = nodes('button').find((node) => elementText(node).trim() === label);
+      const button = nodes('button').find((node) => elementText(node).trim() === label || node.props['aria-label'] === label);
       if (!button) throw new Error(`Button missing: ${label}`);
       if (button.props.disabled) throw new Error(`Button disabled: ${label}`);
       await button.props.onClick();
