@@ -45,7 +45,7 @@ Planned capabilities for the initial version:
 
 Morrow is not merely a chatbot, a generic AI writer, a social scheduling dashboard, or an autonomous publishing agent. The creator stays in control of important changes; personal experiences and opinions must not be invented by AI.
 
-Local manual capture, editing, and saving exist. These are browser-only workflows, not a completed or shipped designed core. Supabase integration, authentication, and AI generation are not implemented.
+Local manual capture, editing, and saving exist. These are browser-only workflows, not a completed or shipped designed core. Supabase browser/server client setup is present, but authentication flows, cloud persistence, and AI generation are not implemented.
 
 ## Initial scope
 
@@ -90,7 +90,7 @@ Calendar and publication recording follow later. Existing publication history mu
 | Layer | Status |
 | ----- | ------ |
 | Phosphor Icons | Planned (repo currently uses Lucide via shadcn defaults) |
-| Supabase (PostgreSQL + Auth) | Existing project reported in the handoff; SDK integration and live configuration unverified |
+| Supabase (PostgreSQL + Auth) | Client SDK foundation is present; live configuration, auth flows, schema/RLS, and cloud persistence remain unverified/unimplemented |
 | AI provider | Unresolved; no provider-specific integration |
 | React Hook Form + Zod | Planned — not installed |
 
@@ -101,7 +101,7 @@ Calendar and publication recording follow later. Existing publication history mu
 - Workspace shell (Home, Ideas, Content, Studio, Calendar, Brand Brain, Settings) is in place.
 - **Local workflows:** Home, Ideas, the Content list, and Studio use `morrow:ideas` / `morrow:content`; `/content/new` and `/content/[id]` use the separate `morrow.workspace.v1` snapshot. Both formats are active. They are not unified, and work saved in one is not automatically visible in the other. No migration occurs on render.
 - Phase 1 protects local writes, error/retry states, and truthful save feedback while preserving both formats. Local data remains browser-only and can be lost if browser storage is cleared.
-- Authentication, cloud database, AI Studio generation, Calendar, Brand Brain, and publishing are not implemented.
+- Authentication flows, cloud database persistence, AI Studio generation, Calendar, Brand Brain, and publishing are not implemented. Supabase client setup does not by itself enable any of those features.
 - No production deployment or user metrics exist for this project.
 
 ## Documentation map
@@ -128,7 +128,7 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The root [.env.sample](.env.sample) records the proposed Supabase integration contract. Copy it to `.env.local` only if that file does not already exist; otherwise merge missing names without replacing existing values. Next.js does not load `.env.sample` automatically. Current application code has no Supabase SDK or environment consumers.
+The root [.env.sample](.env.sample) documents the Supabase client settings. Copy it to `.env.local` only if that file does not already exist; otherwise merge missing names without replacing existing values. Next.js does not load `.env.sample` automatically. Client factories return unavailable until `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are valid. Existing local workflows remain usable without them; client setup does not create sessions or save data to Supabase.
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`

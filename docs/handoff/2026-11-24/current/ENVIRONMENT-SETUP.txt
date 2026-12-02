@@ -2,11 +2,11 @@ MORROW — ENVIRONMENT SETUP
 Revision 5 · 24 November 2026
 
 STATUS AND FILE PLACEMENT
-The handoff now includes .env.sample for the Next.js project root. This is a
-proposed configuration contract, not working Supabase integration. The reviewed
-snapshot has no process.env consumers or Supabase SDK dependencies; the live IDE
-may differ. Inspect it before adding packages or choosing client implementations.
-No real values were read, collected or added, and no .env.local was overwritten.
+The handoff includes .env.sample for the Next.js project root. The app now has
+separate guarded browser/server Supabase client factories and a Next.js 16 Proxy
+for cookie-backed session refresh. This is client/session plumbing only: it does
+not implement sign-in, cloud persistence, schema/RLS, or migration. No real values
+were read, collected or added, and no .env.local was overwritten.
 
 Copy .env.sample into the actual repository root. Create .env.local from it only
 when .env.local does not already exist. Otherwise merge missing names manually
@@ -32,10 +32,11 @@ For preview environments, deliberately allow their origins and validate redirect
 destinations. Do not trust arbitrary Host/Forwarded headers or return URLs.
 
 OPTIONAL SERVER PRIVILEGES
-SUPABASE_SECRET_KEY is commented out: normal user-scoped data access and auth do
-not require it, even in server code. Introduce it only for a reviewed privileged
-operation, isolated in server-only code with explicit authorization. Keep secret
-and legacy service_role keys out of browser modules, public variables and logs.
+No privileged key placeholder is included in .env.sample. Normal user-scoped
+data access and auth do not require one, even in server code. Introduce a secret
+key only for a separately reviewed privileged operation, isolated in server-only
+code with explicit authorization. Keep secret and legacy service_role keys out of
+browser modules, public variables and logs.
 Database connection strings/passwords and CLI tokens belong to specific approved
 tooling workflows; they are not prerequisites for the normal SDK integration.
 AI variables remain unset until provider/model selection; UIArc AI tooling is

@@ -134,7 +134,7 @@ test('workspace create failure retains writing and retry creates one record', as
   runtime.storage.setItem = write;
   await runtime.click('Create draft');
   assert.equal(JSON.parse(runtime.values.get('morrow.workspace.v1')).content.length, 1);
-  assert.equal(runtime.nodes('button').find((node) => elementText(node) === 'Create draft').props.disabled, true);
+  assert.equal(runtime.nodes('button').find((node) => node.props['aria-label'] === 'Create draft').props.disabled, true);
 });
 
 test('legacy load failures show a recoverable error instead of false missing/empty content', async () => {

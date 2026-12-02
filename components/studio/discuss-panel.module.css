@@ -1,0 +1,46 @@
+/* Role-dependent conversation layouts are scoped to DiscussContent. */
+.dock[hidden] {
+  display: none;
+}
+
+.content :global(.studio-discuss-message) {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.content :global(.studio-discuss-message > p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.content :global(.studio-discuss-message--user) {
+  justify-items: end;
+}
+
+.content :global(.studio-discuss-message--user > p) {
+  max-width: 92%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 1rem;
+  background: var(--muted);
+}
+
+.content :global(.studio-discuss-message--assistant) {
+  justify-items: stretch;
+}
+
+.content :global(.studio-discuss-proposal) {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--border-hover);
+  border-radius: var(--radius-panel);
+  background: var(--background);
+}
+
+.content :global(.studio-discuss-proposal-label) {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}

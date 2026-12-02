@@ -143,11 +143,12 @@ async function captureDiscuss(page: Page, name: string) {
 async function injectPopulatedDiscussFixture(page: Page, selector: string) {
   await page.locator(selector).evaluate((root) => {
     const composer = root.querySelector(".studio-discuss-composer")?.cloneNode(true)
+    if (composer instanceof HTMLElement) composer.classList.add("md:m-3")
     const thread = document.createElement("div")
-    thread.className = "studio-discuss-thread"
+    thread.className = "studio-discuss-thread min-w-0 min-h-0 flex-1 overflow-y-auto overscroll-contain"
     thread.setAttribute("aria-label", "Synthetic populated conversation fixture")
     const messages = document.createElement("div")
-    messages.className = "studio-discuss-messages"
+    messages.className = "studio-discuss-messages grid content-start gap-5 p-5"
     const entries = [
       { role: "user", text: "Can you make the opening more direct? It takes a while to reach the point." },
       { role: "assistant", text: "A clearer opening could lead with the contrast:", proposal: "Clarity is harder to measure than speed, but it changes what we notice before we begin." },
@@ -256,7 +257,7 @@ test("Studio uses viewport-sized desktop Discuss at desktop and tablet widths", 
   await expect(writeArea).toHaveValue(draftText)
   await page.emulateMedia({ reducedMotion: "reduce" })
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true)
-  await expect(toggle).toHaveCSS("transition-duration", "0s")
+  await expect(toggle).toHaveCSS("transition-property", "none")
 
   await toggle.click()
   await expect(dock).toBeVisible()
@@ -314,6 +315,17 @@ test("Studio populated Discuss fixtures retain the Stitch conversation hierarchy
   await injectPopulatedDiscussFixture(page, ".studio-discuss-dock .studio-discuss-content")
   await expect(page.locator(".studio-discuss-thread[aria-label='Synthetic populated conversation fixture']")).toBeVisible()
   await expect(page.getByRole("region", { name: "Suggested edit, not in your draft" })).toBeVisible()
+  const contentClasses = (await page.locator(".studio-discuss-dock .studio-discuss-content").getAttribute("class"))!.split(/\s+/)
+  expect(contentClasses.some((className) => className.endsWith("_content"))).toBe(true)
+  const moduleStyles = await page.locator(".studio-discuss-dock .studio-discuss-message--user").first().evaluate((message) => {
+    const proposal = document.querySelector(".studio-discuss-proposal")!
+    return {
+      messageDisplay: getComputedStyle(message).display,
+      messageGap: getComputedStyle(message).rowGap,
+      proposalBorderStyle: getComputedStyle(proposal).borderTopStyle,
+    }
+  })
+  expect(moduleStyles).toEqual({ messageDisplay: "grid", messageGap: "12px", proposalBorderStyle: "dashed" })
   const desktopThread = page.locator(".studio-discuss-dock .studio-discuss-thread")
   const desktopScroll = await desktopThread.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }))
   expect(desktopScroll.scrollHeight).toBeGreaterThan(desktopScroll.clientHeight)
@@ -341,6 +353,30 @@ test("Studio populated Discuss fixtures retain the Stitch conversation hierarchy
   expect(mobileComposer!.y + mobileComposer!.height).toBeLessThanOrEqual(mobilePanel!.y + mobilePanel!.height)
   await mobilePopulatedThread.evaluate((node) => { node.scrollTop = 0 })
   await capture(page, "studio-discuss-populated-mobile-comparison", "source-a/reference-export/studio_mobile_discuss/screen.png")
+})
+
+test("Studio writing field focus and long text keep the editor scaffold stable", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1024 })
+  await page.goto("/studio?contentId=legacy-draft")
+  await waitForEditor(page)
+
+  const longBody = Array.from({ length: 18 }, (_, index) =>
+    `Paragraph ${index + 1}: The writing surface should keep long-form text readable and editable as the viewport changes. This synthetic paragraph checks wrapping, internal scrolling, and the surrounding editor proportions without changing persistence.`
+  ).join("\n\n")
+  const body = page.getByRole("textbox", { name: "Draft content" })
+  const card = page.locator(".studio-writing-card")
+  await body.fill(longBody)
+  await body.click()
+  await expect(body).toHaveValue(longBody)
+  await expect(card).toHaveCSS("outline-style", "none")
+  await capture(page, "studio-writing-long-focus-desktop", "source-b/reference-export/studio_desktop_canonical/screen.png")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("tab", { name: /Write/ }).click()
+  await body.click()
+  await expect(body).toHaveValue(longBody)
+  await expect(card).toHaveCSS("outline-style", "none")
+  await capture(page, "studio-writing-long-focus-mobile", "source-a/reference-export/studio_mobile_discuss/screen.png")
 })
 
 test("Studio opens its reference-based start page and resumes only legacy Studio drafts", async ({ page }) => {
@@ -456,6 +492,26 @@ test("legacy blank draft from Home keeps its store and saves full text", async (
   expect(created.platform).toBe("x")
   expect(created.sourceIdeaId).toBeNull()
   expect(created.status).toBe("draft")
+  expect(JSON.parse((await stored(page, "morrow.workspace.v1"))!).content).toEqual([workspaceDraft])
+})
+
+test("unconfigured Supabase keeps local draft saving available and reports no cloud integration", async ({ page }) => {
+  await page.goto("/settings")
+  await expect(page.getByRole("heading", { name: "Supabase not configured" })).toBeVisible()
+  await expect(page.getByText(/Authentication and cloud saving are unavailable/)).toBeVisible()
+  await expect(page.getByText(/save on this device/)).toBeVisible()
+
+  await page.goto("/studio/new")
+  await waitForEditor(page)
+  await page.getByRole("textbox", { name: "Draft title" }).fill("Local-only draft")
+  await page.getByRole("textbox", { name: "Draft content" }).fill("This remains available without Supabase configuration.")
+  await page.getByRole("button", { name: "Save draft" }).click()
+  await expect(page).toHaveURL(/\/studio\?contentId=/)
+
+  const legacyContent = JSON.parse((await stored(page, "morrow:content"))!)
+  expect(legacyContent.some((item: { title: string; body: string }) =>
+    item.title === "Local-only draft" && item.body === "This remains available without Supabase configuration.",
+  )).toBe(true)
   expect(JSON.parse((await stored(page, "morrow.workspace.v1"))!).content).toEqual([workspaceDraft])
 })
 
