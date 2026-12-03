@@ -73,9 +73,11 @@ on callback retry. Keep profile optional. Never import a job role or biography.
 Validate actual session and data ownership; do not trust localStorage logged-in
 flags. During session resolution show a suitable pending state without briefly
 presenting a false empty account. An expired session prompts reauthentication and
-preserves safely retained unsaved work. Keep recovery associated with the correct
-user; never expose one user's drafts to another account on the same device.
-Unsaved content must not be discarded on auth redirects or sign-out failures.
+preserves safely retained unsaved work. In the approved auth-only phase, all
+existing ideas and drafts remain device-local and visible when the creator signs
+out or switches accounts. Do not imply those records are private to a signed-in
+account. Unsaved content must not be discarded on auth redirects or sign-out
+failures.
 
 7. CHANGE EMAIL
 Desktop: centred dialog; mobile: bottom sheet, based on shared Account forms.
@@ -116,10 +118,12 @@ Red text/icon in desktop sidebar; red action in mobile Account.
 If unsaved work exists, provide explicit Save and sign out / Discard and sign out /
 Cancel choices. A failed Save blocks the save-and-sign-out path. For an expired
 session, recovery may require reauthentication; do not claim an impossible save.
-Call the actual supported sign-out operation. On confirmed success clear only
-the correct user's session-specific caches and route to Sign in. Keep persistent
-server data. If sign-out fails, report it and do not falsely show a signed-out UI.
-Multi-tab session changes must not reveal another user's cached data.
+Call the actual supported sign-out operation. On confirmed success clear the
+Supabase auth session and route to Sign in. Preserve `morrow:ideas`,
+`morrow:content` and `morrow.workspace.v1` unchanged; signing out does not secure,
+hide or remove them. If sign-out fails, report it and do not falsely show a
+signed-out UI. Account-private cloud storage and device-cache isolation are
+explicit future requirements before claiming account-based data privacy.
 
 11. PROFILE MUTATIONS
 Profile fields and social links persist as a pending form; Save profile confirms
@@ -137,6 +141,24 @@ templates, confirmation/reauth/password policy, server/browser SDK compatibility
 session refresh and owner-scoped database/storage policies in the actual setup.
 Do not invent deployment URLs or embed privileged keys in client components.
 No live service configuration is authorized by this documentation-only revision.
+
+IMPLEMENTATION DECISION — 3 DECEMBER 2026
+The user approved the authentication and You Account implementation while
+preserving the current device-local workspace across signup, sign-in, sign-out
+and account switching. Show this exact notice in account/sign-in experiences:
+“Existing ideas and drafts are stored in this browser and remain available when
+you sign out or switch accounts.” Do not automatically upload, assign ownership,
+rewrite, merge, hide or delete existing records. Continue to say “Saved on this
+device” only after the local write succeeds.
+
+The approved implementation includes email/password signup, sign-in, confirmation,
+resend, reset and sign-out; Google sign-in; a distinct authenticated Google
+identity-linking callback; verified server account state; and account email and
+password controls. The callback accepts both PKCE `code` links and typed
+`token_hash` email links. It does not infer recovery from a query flag alone.
+Profile persistence, profile schema, cloud drafts, migration and hosted settings
+remain excluded. Actual provider capability and identity verification require
+read-only checks against the existing project; never enable providers in code.
 
 ACCEPTANCE SCENARIOS
 - Email signup follows actual confirmation policy; sign-in returns to real data.

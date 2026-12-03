@@ -5,6 +5,13 @@ const port = 3117
 const url = `http://127.0.0.1:${port}`
 
 export default async function setupBrowserServer() {
+  if (process.env.MORROW_AUTH_USE_EXISTING === "1") {
+    const existingUrl = process.env.MORROW_AUTH_BASE_URL ?? "http://localhost:3000"
+    const response = await fetch(existingUrl, { signal: AbortSignal.timeout(5_000) })
+    if (!response.ok) throw new Error(`Existing Morrow dev server returned ${response.status} at ${existingUrl}.`)
+    return async () => {}
+  }
+
   try {
     await fetch(url, { signal: AbortSignal.timeout(750) })
     throw new Error(`${url} is already serving a page; refusing to reuse or stop it.`)

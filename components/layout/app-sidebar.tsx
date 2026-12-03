@@ -7,6 +7,7 @@ import { MorrowLogo } from "@/components/brand/morrow-logo"
 import { MorrowMark } from "@/components/brand/morrow-mark"
 import { NavLink } from "@/components/layout/nav-link"
 import { NewIdeaLink } from "@/components/ideas/new-idea-link"
+import { SidebarSignOut } from "@/components/account/sidebar-sign-out"
 import { Button } from "@/components/ui/button"
 import { primaryNav, settingsNav } from "@/lib/navigation"
 import {
@@ -103,8 +104,9 @@ export function AppSidebar() {
         ))}
       </nav>
 
-      <div>
+      <div className="space-y-1">
         <NavLink item={settingsNav} collapsed={collapsed} />
+        <SidebarSignOut />
       </div>
     </aside>
   )

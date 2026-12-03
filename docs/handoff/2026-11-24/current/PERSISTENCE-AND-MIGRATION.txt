@@ -1,6 +1,21 @@
 MORROW — PERSISTENCE AND MIGRATION PROPOSAL
 Revision 4 · assistant recommendation for review, not a performed migration
 
+CURRENT AUTH-ONLY DEVICE POLICY — 3 DECEMBER 2026
+Signup, sign-in, sign-out and account switching do not change records in
+`morrow:ideas`, `morrow:content` or `morrow.workspace.v1`. Existing ideas and
+drafts stay available in the same browser for every auth identity. They are
+device-local, not account-private; “Saved on this device” remains the truthful
+save status after a successful local write. No auth action uploads, assigns,
+rewrites, merges, hides or deletes local records.
+
+FUTURE PRIVACY REQUIREMENT
+Before claiming account-based data privacy, provide account-private cloud
+storage with verified ownership and tested RLS, and isolate device caches across
+accounts. The current shared browser stores do not meet account privacy. Any
+future migration or cache-isolation behavior requires a separate approved
+contract; do not silently change current visibility.
+
 TARGET
 The user has created the Morrow Supabase project. Use that project; do not create
 another. Project existence does not prove app integration, Google configuration,
