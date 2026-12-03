@@ -24,10 +24,11 @@ Use matching names in browser/server client factories. Prefer the current
 publishable-key setup; if the live app deliberately uses legacy anon naming,
 reconcile its consumers rather than adding two contradictory configuration paths.
 
-PROPOSED APP SETTING
+APP SETTING USED BY AUTH FLOWS
 SITE_URL: server-side canonical application origin, initially http://localhost:3000.
-This is a Morrow convention to implement, not a Supabase/Next.js built-in.
-Set the real origin/port per environment; do not invent a production domain.
+This is a Morrow convention, not a Supabase/Next.js built-in. The app uses it to
+construct signup, recovery, email-change, Google sign-in and identity-link callback
+URLs. Set the real origin/port per environment; do not invent a production domain.
 For preview environments, deliberately allow their origins and validate redirect
 destinations. Do not trust arbitrary Host/Forwarded headers or return URLs.
 
@@ -69,7 +70,9 @@ IMPLEMENTATION ACCEPTANCE
   real clients. Report configuration problems without exposing values.
 - Keep manual workflows and recovery available when Supabase/AI is unconfigured;
   do not label device-only saving as cloud persistence or fake authentication.
-- Check sessions, callback redirects, ownership/RLS and actual save/reopen behavior.
+- Check sessions and callback redirects. Account-private cloud ownership/RLS and
+  account-isolated cache behavior remain future work; auth does not change current
+  device-local save/reopen behavior.
   Filling the environment file alone does not establish a working backend.
 - Add any future env variable to the sample and this contract when its real
   consumer is introduced. Review optional variables before making them mandatory.
