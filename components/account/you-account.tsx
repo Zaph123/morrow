@@ -5,16 +5,19 @@ import { useRouter } from "next/navigation"
 import { ResponsiveDialogDrawer } from "@/components/ui/responsive-dialog-drawer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Alert } from "@/components/arc/alert/alert"
 import { createSupabaseBrowserClient } from "@/lib/supabase/client"
 import type { ProviderCapability } from "@/lib/supabase/provider-capabilities"
 
 const DEVICE_NOTICE = "Existing ideas and drafts are stored in this browser and remain available when you sign out or switch accounts."
 
 type UserView = { id: string; email: string; identities: string[] }
-type Feedback = { kind: "error" | "success"; text: string } | null
+type FeedbackMessage = { kind: "error" | "success" | "info"; title?: string; text: string }
+type AccountNotice = FeedbackMessage & { title: string }
+type Feedback = FeedbackMessage | null
 type DialogKind = "email" | "password" | null
 
-export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapability }: { user: UserView; pageNotice?: string; emailCallbackUrl: string | null; googleCapability: ProviderCapability }) {
+export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapability }: { user: UserView; pageNotice?: AccountNotice; emailCallbackUrl: string | null; googleCapability: ProviderCapability }) {
   const router = useRouter()
   const [dialog, setDialog] = useState<DialogKind>(null)
   const [newEmail, setNewEmail] = useState("")
@@ -22,7 +25,7 @@ export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapabilit
   const [confirmPassword, setConfirmPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [feedback, setFeedback] = useState<Feedback>(pageNotice ? { kind: "success", text: pageNotice } : null)
+  const [feedback, setFeedback] = useState<Feedback>(pageNotice ?? null)
   const connected = user.identities.includes("google")
   const hasEmailIdentity = user.identities.includes("email")
   const accountMark = user.email.trim().charAt(0).toLocaleUpperCase() || "?"
@@ -39,21 +42,46 @@ export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapabilit
     }
     setBusy(true)
     setFeedback(null)
-    const result = kind === "email"
-      ? await client.auth.updateUser({ email: newEmail.trim() }, { emailRedirectTo: emailCallbackUrl ?? undefined })
-      : await client.auth.updateUser({ password })
+    let result
+    try {
+      result = kind === "email"
+        ? await client.auth.updateUser({ email: newEmail.trim() }, { emailRedirectTo: emailCallbackUrl ?? undefined })
+        : await client.auth.updateUser({ password })
+    } catch {
+      setBusy(false)
+      setFeedback({
+        kind: "error",
+        title: kind === "password" ? "Password not updated" : "Email change not started",
+        text: "Morrow could not reach Supabase Auth. Your current account details remain in place. Check your connection and try again.",
+      })
+      return
+    }
     setBusy(false)
     if (result.error) {
-      setFeedback({ kind: "error", text: /reauth|nonce/i.test(result.error.message)
-        ? "Supabase requires a recent sign-in before this change. Sign in again and retry."
-        : "Supabase could not update this account. Your current account details remain in place." })
+      const errorCode = result.error.code
+      const requiresRecentSignIn = errorCode === "reauthentication_needed" || /reauth|nonce/i.test(result.error.message)
+      const weakPassword = errorCode === "weak_password"
+      console.warn("[account] Supabase account update was rejected", {
+        operation: kind,
+        code: errorCode ?? "unknown",
+        status: result.error.status ?? null,
+      })
+      setFeedback({
+        kind: "error",
+        title: kind === "password" ? "Password not updated" : "Email change not started",
+        text: requiresRecentSignIn
+          ? "For security, sign in again before changing your password, then retry."
+          : weakPassword
+            ? "Choose a stronger password and try again. Supabase rejected the new password."
+            : "Supabase could not update this account. Your current account details remain in place.",
+      })
       return
     }
     if (kind === "email") {
-      setFeedback({ kind: "success", text: "Supabase accepted an email-change request. Follow its confirmation instructions; the current email stays shown until Auth confirms the change." })
+      setFeedback({ kind: "success", title: "Email change requested", text: "Follow the confirmation instructions Supabase sends. Your current email stays shown until Auth confirms the change." })
       setNewEmail("")
     } else {
-      setFeedback({ kind: "success", text: "Your password was updated." })
+      setFeedback({ kind: "success", title: "Password updated", text: "Your new password is ready to use." })
       setPassword("")
       setConfirmPassword("")
     }
@@ -80,6 +108,7 @@ export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapabilit
 
   const closeDialog = () => {
     setDialog(null)
+    setFeedback(null)
     return true
   }
 
@@ -105,25 +134,31 @@ export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapabilit
 
       <p className="rounded-xl border border-border bg-card px-4 py-3 text-sm leading-6 text-muted-foreground">{DEVICE_NOTICE}</p>
 
+      {feedback && !dialog && (
+        <Alert className="w-full" tone={feedback.kind === "error" ? "danger" : feedback.kind === "info" ? "info" : "success"} title={feedback.title ?? (feedback.kind === "error" ? "Account update failed" : "Account updated")}>
+          {feedback.text}
+        </Alert>
+      )}
+
       <section className="divide-y divide-border rounded-2xl border border-border bg-card px-5 sm:px-7" aria-label="Account settings">
         <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><h2 className="font-medium">Email address</h2><p className="mt-1 text-sm text-muted-foreground">The email you use to sign in.</p><p className="mt-3 break-all text-sm">{user.email}</p></div>
-          <Button variant="secondary" className="min-h-11 shrink-0" disabled={!emailCallbackUrl} onClick={() => setDialog("email")}>Change email</Button>
+          <Button variant="secondary" className="min-h-11 shrink-0" disabled={!emailCallbackUrl} onClick={() => { setFeedback(null); setDialog("email") }}>Change email</Button>
         </div>
         <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 className="font-medium">Password</h2><p className="mt-1 text-sm text-muted-foreground">Manage your sign-in password.</p><p className="mt-3 text-sm text-muted-foreground">{hasEmailIdentity ? "Email sign-in available" : "No email/password sign-in is linked"}</p></div>
-          <Button variant="secondary" className="min-h-11 shrink-0" onClick={() => setDialog("password")}>{hasEmailIdentity ? "Change password" : "Set password"}</Button>
+          <Button variant="secondary" className="min-h-11 shrink-0" onClick={() => { setFeedback(null); setDialog("password") }}>{hasEmailIdentity ? "Change password" : "Set password"}</Button>
         </div>
         <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 className="font-medium">Google</h2><p className="mt-1 text-sm text-muted-foreground">Another way to sign in to this account.</p><p className="mt-3 text-sm text-muted-foreground">{connected ? "Connected to this account" : "Not connected"}</p></div>
+          <div><h2 className="font-medium">Google</h2><p className="mt-1 text-sm text-muted-foreground">{connected ? "Use Google to sign in to this account." : "Another way to sign in to this account."}</p>{!connected && <p className="mt-3 text-sm text-muted-foreground">Not connected</p>}</div>
+          {connected && <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full bg-secondary px-3 py-1.5 text-sm font-medium text-foreground"><span aria-hidden="true" className="size-2 rounded-full bg-chart-1" />Connected</span>}
           {!connected && googleCapability !== false && <form action="/auth/link-google?next=%2Fsettings" method="post"><Button type="submit" variant="secondary" className="min-h-11 shrink-0">Connect Google</Button></form>}
           {!connected && googleCapability === false && <p className="text-sm text-muted-foreground">Google is not enabled for this Supabase project.</p>}
+          {!connected && googleCapability === null && <p role="status" className="text-sm text-muted-foreground">Google availability couldn’t be checked. You can still try to connect.</p>}
         </div>
       </section>
 
-      {feedback && <p role={feedback.kind === "error" ? "alert" : "status"} className={feedback.kind === "error" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{feedback.text}</p>}
       {!emailCallbackUrl && <p role="status" className="text-sm text-muted-foreground">Email changes need the server-side SITE_URL callback to be configured.</p>}
-      {googleCapability === null && <p role="status" className="text-sm text-muted-foreground">Google provider availability could not be checked. Morrow has not changed project settings.</p>}
       <div className="border-t border-border pt-5 md:hidden">
         <Button variant="ghost" className="min-h-11 text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={signOut}>{busy ? "Signing out…" : "Sign out"}</Button>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">Signing out ends this Morrow sign-in session. It does not secure, hide or remove ideas and drafts stored in this browser.</p>
@@ -142,6 +177,11 @@ export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapabilit
             <label className="block space-y-2 text-sm font-medium">New password<span className="flex gap-2"><Input type={showPassword ? "text" : "password"} autoComplete="new-password" required value={password} onChange={event => setPassword(event.target.value)} className="min-h-11" /><Button type="button" variant="secondary" className="min-h-11" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "Hide" : "Show"}</Button></span></label>
             <label className="block space-y-2 text-sm font-medium">Confirm new password<Input type={showPassword ? "text" : "password"} autoComplete="new-password" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} className="min-h-11" /></label>
           </> : null}
+          {feedback && dialog && (
+            <Alert className="w-full" tone={feedback.kind === "error" ? "danger" : feedback.kind === "info" ? "info" : "success"} title={feedback.title ?? (feedback.kind === "error" ? "Account update failed" : "Account updated")}>
+              {feedback.text}
+            </Alert>
+          )}
           <div className="flex justify-end gap-2"><Button type="button" variant="secondary" className="min-h-11" onClick={closeDialog}>Cancel</Button><Button type="submit" className="min-h-11" disabled={busy || (dialog === "password" && password !== confirmPassword)}>{busy ? "Saving…" : dialog === "email" ? "Request email change" : "Save password"}</Button></div>
         </form>
       </ResponsiveDialogDrawer>
