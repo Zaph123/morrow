@@ -1390,7 +1390,11 @@ html[data-sidebar-collapsed="true"] .app-sidebar,
   .sidebar-new-idea:focus-visible
   .sidebar-tooltip,
 .app-sidebar .sidebar-collapse-toggle:hover .sidebar-tooltip,
-.app-sidebar .sidebar-collapse-toggle:focus-visible .sidebar-tooltip {
+.app-sidebar .sidebar-collapse-toggle:focus-visible .sidebar-tooltip,
+.app-sidebar[data-collapsed="true"] .sidebar-sign-out:hover .sidebar-tooltip,
+.app-sidebar[data-collapsed="true"]
+  .sidebar-sign-out:focus-visible
+  .sidebar-tooltip {
   display: block;
 }
 

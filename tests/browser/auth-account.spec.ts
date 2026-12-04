@@ -66,3 +66,25 @@ test("malicious OAuth callback links cannot send the browser outside Morrow", as
   await expect(page).toHaveURL(/\/sign-in\?message=auth-error$/)
   expect(new URL(page.url()).hostname).not.toBe("evil.example")
 })
+
+test("expired email links show safe recovery guidance without retaining the auth fragment", async ({ page }) => {
+  await page.goto("/sign-in#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired")
+
+  await expect(page.getByRole("alert").filter({ hasText: "This email link has expired or was already used." })).toContainText("This email link has expired or was already used. Request a fresh confirmation email and try again.")
+  await expect(page).toHaveURL(/\/sign-in$/)
+})
+
+test("confirmed signup feedback is announced as success, not an error", async ({ page }) => {
+  await page.goto("/sign-in?message=confirmed")
+
+  await expect(page.getByRole("status").filter({ hasText: "Your email was confirmed. Sign in to continue." })).toBeVisible()
+  await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0)
+})
+
+test("Google link failure does not blame disabled provider settings", async ({ page }) => {
+  await page.goto("/settings?auth=google-link-failed")
+
+  const alert = page.getByRole("alert")
+  await expect(alert).toContainText("Google is enabled, but Morrow could not start linking this account.")
+  await expect(alert).toContainText("Your account and device-local work are unchanged.")
+})

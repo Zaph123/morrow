@@ -106,7 +106,7 @@ export function AppSidebar() {
 
       <div className="space-y-1">
         <NavLink item={settingsNav} collapsed={collapsed} />
-        <SidebarSignOut />
+        <SidebarSignOut collapsed={collapsed} />
       </div>
     </aside>
   )

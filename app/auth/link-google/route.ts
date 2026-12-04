@@ -7,14 +7,17 @@ const LINK_COOKIE = "morrow-google-link-user"
 
 export async function POST(request: NextRequest) {
   const siteUrl = getCanonicalSiteUrl()
-  if (!siteUrl || request.headers.get("origin") !== siteUrl.origin) {
-    return NextResponse.redirect(new URL("/settings?auth=google-unavailable", request.nextUrl))
+  if (!siteUrl) {
+    return NextResponse.redirect(new URL("/settings?auth=callback-unconfigured", request.nextUrl))
+  }
+  if (request.headers.get("origin") !== siteUrl.origin) {
+    return NextResponse.redirect(new URL("/settings?auth=google-origin-mismatch", request.nextUrl))
   }
   const supabase = await createSupabaseServerClient()
   if (!supabase) return NextResponse.redirect(new URL("/settings?auth=unconfigured", request.url))
 
   if (await getGoogleProviderCapability() === false) {
-    return NextResponse.redirect(new URL("/settings?auth=google-unavailable", request.url))
+    return NextResponse.redirect(new URL("/settings?auth=google-provider-disabled", request.url))
   }
 
   const { data: { user }, error } = await supabase.auth.getUser()
@@ -27,7 +30,13 @@ export async function POST(request: NextRequest) {
     provider: "google",
     options: { redirectTo: callback },
   })
-  if (linkError || !data.url) return NextResponse.redirect(new URL("/settings?auth=google-unavailable", request.url))
+  if (linkError || !data.url) {
+    console.error("[auth/link-google] Identity linking could not start", {
+      code: linkError?.code ?? "missing_redirect_url",
+      status: linkError?.status ?? null,
+    })
+    return NextResponse.redirect(new URL("/settings?auth=google-link-failed", request.url))
+  }
 
   const response = NextResponse.redirect(data.url)
   response.cookies.set(LINK_COOKIE, user.id, {
