@@ -28,7 +28,8 @@ const styles = {
 export type AlertTone = "info" | "success" | "warning" | "danger";
 export interface AlertProps extends HTMLAttributes<HTMLDivElement> {
   tone?: AlertTone;
-  title: string;
+  title?: string;
+  variant?: "default" | "inline";
   children?: ReactNode;
   /** Controls presence. Hiding the alert collapses its height and fades it out. */
   open?: boolean;
@@ -84,25 +85,25 @@ function HeightFrame({ className, reduce, morphKey, children }: { className?: st
   </motion.div>;
 }
 
-function AlertBox({ tone = "info", title, children, className, reduce, onDismiss, animateIcon = false, ...props }: AlertBoxProps) {
+function AlertBox({ tone = "info", title, variant = "default", children, className, reduce, onDismiss, animateIcon = false, ...props }: AlertBoxProps) {
   const Icon = icons[tone];
   const text = typeof children === "string" || typeof children === "number" ? String(children) : null;
   const hasDetails = children !== undefined && children !== null && children !== false && children !== "";
   const enter: Transition = reduce ? { duration: motionTokens.duration.instant } : { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] };
   const swap: MotionProps = { initial: reduce ? { opacity: 0 } : textIn, animate: shown, exit: reduce ? fadeOut : textOut, transition: enter };
-  return <div {...props} className={[styles.alert, styles[tone], className].filter(Boolean).join(" ")} role={tone === "danger" ? "alert" : "status"}>
+  return <div {...props} data-variant={variant} className={[styles.alert, styles[tone], className].filter(Boolean).join(" ")} role={tone === "danger" ? "alert" : "status"}>
     {/* A new tone morphs its icon in place; a newly shown alert gives the icon a small settle. */}
     <motion.span className={styles.icon} initial={animateIcon && !reduce ? iconIn : false} animate={shown} transition={motionTokens.spring.snappy}>
       <AnimatePresence mode="popLayout" initial={false}><Swap key={tone} className={styles.glyph} initial={reduce ? { opacity: 0 } : iconIn} animate={shown} exit={reduce ? fadeOut : { ...iconIn, transition: exitFast }} transition={reduce ? enter : motionTokens.spring.snappy}><Icon width={18} height={18} aria-hidden="true"/></Swap></AnimatePresence>
     </motion.span>
     {/* The copy column follows its content height, so longer or shorter messages never snap the alert. */}
     <HeightFrame className={styles.copy} reduce={reduce} morphKey={`${title}\n${hasDetails}\n${text ?? ""}`}>
-      <strong className={styles.title}><AnimatePresence mode="popLayout" initial={false}><Swap key={title} className={styles.line} {...swap}>{title}</Swap></AnimatePresence></strong>
+      {title && <strong className={styles.title}><AnimatePresence mode="popLayout" initial={false}><Swap key={title} className={styles.line} {...swap}>{title}</Swap></AnimatePresence></strong>}
       <AnimatePresence mode="popLayout" initial={false}>{hasDetails && <motion.p key="details" className={styles.description} {...swap}>
         {text === null ? children : <AnimatePresence mode="popLayout" initial={false}><Swap key={text} className={styles.line} {...swap}>{text}</Swap></AnimatePresence>}
       </motion.p>}</AnimatePresence>
     </HeightFrame>
-    {onDismiss && <button type="button" className={styles.dismiss} aria-label={`Dismiss: ${title}`} onClick={onDismiss}><X width={16} height={16} strokeWidth={1.75} aria-hidden="true"/></button>}
+    {onDismiss && <button type="button" className={styles.dismiss} aria-label={title ? `Dismiss: ${title}` : "Dismiss message"} onClick={onDismiss}><X width={16} height={16} strokeWidth={1.75} aria-hidden="true"/></button>}
   </div>;
 }
 

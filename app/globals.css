@@ -78,6 +78,9 @@ body:has(.home-actions) {
   --accent: #ececef;
   --accent-foreground: #121316;
   --destructive: #ba1a1a;
+  --feedback-success: #426b35;
+  --feedback-warning: #8a5900;
+  --feedback-info: #285b9a;
   --border: #e5e6eb;
   --border-hover: #dadde3;
   --input: #e5e6eb;
@@ -2066,6 +2069,18 @@ html[data-sidebar-collapsed="true"] .app-sidebar,
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }
+.morrow-uia-alert-alert[data-variant="inline"] {
+  --feedback-tone: var(--feedback-info);
+  border-color: color-mix(in srgb, var(--feedback-tone) 28%, var(--card));
+  background: color-mix(in srgb, var(--feedback-tone) 7%, var(--card));
+  box-shadow: none;
+}
+.morrow-uia-alert-alert[data-variant="inline"].morrow-uia-alert-danger { --feedback-tone: var(--destructive); }
+.morrow-uia-alert-alert[data-variant="inline"].morrow-uia-alert-success { --feedback-tone: var(--feedback-success); }
+.morrow-uia-alert-alert[data-variant="inline"].morrow-uia-alert-warning { --feedback-tone: var(--feedback-warning); }
+.morrow-uia-alert-alert[data-variant="inline"] .morrow-uia-alert-icon { color: var(--feedback-tone); }
+.morrow-uia-alert-alert[data-variant="inline"] .morrow-uia-alert-description { color: var(--foreground); font-size: var(--text-sm); line-height: 1.5; }
+.morrow-uia-alert-alert[data-variant="inline"] .morrow-uia-alert-description:first-child { margin-top: 0; }
 .morrow-uia-alert-info .morrow-uia-alert-icon {
   color: var(--info, var(--accent));
 }

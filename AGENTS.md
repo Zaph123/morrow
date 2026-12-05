@@ -12,6 +12,14 @@
 * Do not treat planned features as implemented; check the repo before claiming functionality exists.
 * Preserve existing technical and design decisions in the docs below unless the user asks to change them.
 
+### Forms and validation
+
+Use the shared `components/ui/field.tsx` composition (`Field`, `FieldLabel`, `FieldDescription`, and `FieldError`) for labelled controls. Forms that use application validation must set `noValidate`, retain semantic input types, `required` and autocomplete attributes, and show errors after blur or submit. Drive `aria-invalid` from application state, associate field errors with `aria-describedby`, revalidate corrected values, and focus the first invalid control on submit. Keep RHF native validation disabled; use `register` for native inputs and reserve `Controller` for controlled components. Client checks improve feedback but do not replace server/provider validation. Do not add a validation stack without a concrete need.
+
+## Completion and visual review
+
+For each approved scope, maintain a checklist of every requirement and mark each completed, blocked or intentionally deferred with evidence; never silently omit work or defer it without authorization. Continue authorized work until complete or genuinely externally blocked. Compare relevant states against their references at matching viewports. Assess each applicable item and viewport independently against explicit criteria: at least 90/100 is required for review, with scores described as engineering judgment, not pixel-similarity measurements. Never invent scores without a reference and evidence, or use an overall average to conceal a failing item. Functional correctness, data protection, accessibility blockers and required checks must pass independently. Describe incomplete work plainly; final visual acceptance belongs to the user.
+
 ## Authoritative docs
 
 The approved visual direction is light neutral surfaces, lime primary actions, and DM Sans, as specified in root `DESIGN.md` and the revision 5 handoff. It supersedes earlier warm-green/Georgia/Inter and dark-editorial proposals. Phase 2 converts the shared foundation, navigation and Home; other routes retain their existing feature compositions.
@@ -41,6 +49,10 @@ Do not paste Stitch HTML, CDN scripts, or class lists into app source. Convert i
 | Stitch → Morrow conversion | `.agents/rules/stitch-to-morrow.md` |
 | UI / UX background | `docs/morrow-UXUI_Design_Specification.md` (earlier visual proposals are superseded) |
 | Entry point | `README.md` |
+
+## Supabase connection boundaries
+
+Read-only inspection may proceed within the authorized task. Hosted changes require an explicitly approved phase and concrete scope. Before any schema change, prepare repository migration files and an application and verification plan. Once the user approves that scope, execute covered operations without repeatedly requesting the same approval; ask before expanding it. Never treat MCP access or OAuth scopes alone as authorization for hosted changes.
 
 ## Arc UI
 

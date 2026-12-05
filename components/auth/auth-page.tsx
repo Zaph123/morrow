@@ -1,24 +1,22 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-} from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useForm } from "react-hook-form";
 import Link from "next/link";
+import { Eye, EyeOff } from "lucide-react";
+import { MorrowLogo } from "@/components/brand/morrow-logo";
+import { AuthVisual } from "@/components/auth/auth-visual";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ProviderCapability } from "@/lib/supabase/provider-capabilities";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-const DEVICE_NOTICE =
-  "Existing ideas and drafts are stored in this browser and remain available when you sign out or switch accounts.";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 
 type Mode = "sign-in" | "sign-up" | "forgot" | "reset";
 type Feedback = { kind: "error" | "success"; title?: string; text: string } | null;
+type AuthFormValues = { email: string; password: string; confirmPassword: string };
 
 function subscribeToAuthFragment(callback: () => void) {
   window.addEventListener("hashchange", callback);
@@ -53,10 +51,22 @@ export function AuthPage({
   recoveryAvailable?: boolean;
 }) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const {
+    register,
+    handleSubmit,
+    getValues,
+    reset,
+    setError,
+    formState: { errors: fieldErrors, isSubmitting },
+  } = useForm<AuthFormValues>({
+    mode: "onTouched",
+    reValidateMode: "onChange",
+    shouldFocusError: true,
+    shouldUseNativeValidation: false,
+    defaultValues: { email: "", password: "", confirmPassword: "" },
+  });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(
     notice
@@ -103,24 +113,17 @@ export function AuthPage({
     mode === "sign-in"
       ? "Sign in to Morrow."
       : mode === "sign-up"
-        ? "Create your Morrow account."
+        ? "Create your account"
         : mode === "forgot"
-          ? "Reset your password."
+          ? "Forgot your password?"
           : "Choose a new password.";
-  const localNotice = (
-    <p className="rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm leading-6 text-muted-foreground">
-      {DEVICE_NOTICE}
-    </p>
-  );
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit(values: AuthFormValues) {
     setFeedback(null);
     setAccepted(false);
     if (!configured) {
       setFeedback({
         kind: "error",
-        text: "Authentication is unavailable until Supabase is configured. Your device-local workspace remains available.",
+        text: "Authentication is currently unavailable. Please try again later.",
       });
       return;
     }
@@ -128,20 +131,16 @@ export function AuthPage({
     if (!supabase) {
       setFeedback({
         kind: "error",
-        text: "Authentication is not configured for this build. Your device-local workspace remains available.",
+        text: "Authentication is currently unavailable. Please try again later.",
       });
-      return;
-    }
-    if ((mode === "sign-up" || isReset) && password !== confirmPassword) {
-      setFeedback({ kind: "error", text: "Those passwords do not match." });
       return;
     }
     setBusy(true);
     try {
       if (mode === "sign-in") {
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
+          email: values.email.trim(),
+          password: values.password,
         });
         if (error) throw error;
         router.replace(next);
@@ -152,8 +151,8 @@ export function AuthPage({
             "The app callback URL is not configured. Set SITE_URL to continue.",
           );
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
+          email: values.email.trim(),
+          password: values.password,
           options: { emailRedirectTo: callbackUrl },
         });
         if (error) throw error;
@@ -164,7 +163,7 @@ export function AuthPage({
           setAccepted(true);
           setFeedback({
             kind: "success",
-            text: `Supabase accepted a confirmation request for ${email.trim()}. Check your email to continue; delivery has not been verified here.`,
+            text: `Supabase accepted a confirmation request for ${values.email.trim()}. Check your email to continue; delivery has not been verified here.`,
           });
         }
       } else if (mode === "forgot") {
@@ -173,14 +172,14 @@ export function AuthPage({
             "The app callback URL is not configured. Set SITE_URL to continue.",
           );
         const { error } = await supabase.auth.resetPasswordForEmail(
-          email.trim(),
+          values.email.trim(),
           { redirectTo: callbackUrl },
         );
         if (error) throw error;
         setAccepted(true);
         setFeedback({
           kind: "success",
-          text: "If an account uses this email, Supabase accepted a password reset request. Check your email; delivery has not been verified here.",
+          text: "If an account uses this email, check your inbox for a reset link.",
         });
       } else {
         if (!recoveryAvailable)
@@ -190,14 +189,27 @@ export function AuthPage({
         const response = await fetch("/auth/recovery/complete", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ password, confirmPassword }),
+          body: JSON.stringify({ password: values.password, confirmPassword: values.confirmPassword }),
         });
-        if (!response.ok)
+        if (!response.ok) {
+          const result = await response.json().catch(() => null) as { code?: string } | null;
+          if (result?.code === "weak_password") {
+            setError("password", {
+              type: "server",
+              message: "This password doesn’t meet the account’s security requirements. Try a different password.",
+            }, { shouldFocus: true });
+            setFeedback({
+              kind: "error",
+              title: "Password not updated",
+              text: "The password service rejected this password. Review the field message and try again.",
+            });
+            return;
+          }
           throw new Error(
             "Supabase could not update this password. Your recovery link may have expired; request a fresh one and retry.",
           );
-        setPassword("");
-        setConfirmPassword("");
+        }
+        reset({ email: values.email, password: "", confirmPassword: "" });
         setFeedback({ kind: "success", text: "Your password was updated." });
         router.refresh();
       }
@@ -206,15 +218,24 @@ export function AuthPage({
         "code" in Object(error)
           ? String((error as { code?: unknown }).code ?? "")
           : "";
+      if (code === "weak_password" && mode !== "sign-in") {
+        setError("password", {
+          type: "server",
+          message: "This password doesn’t meet the account’s security requirements. Try a different password.",
+        });
+        setFeedback({
+          kind: "error",
+          title: "Password not accepted",
+          text: "The password wasn’t accepted. Review the password field and try again.",
+        });
+        return;
+      }
       const message =
         mode === "sign-in" &&
         ["invalid_credentials", "user_not_found"].includes(code)
           ? "Email or password is incorrect. Check your details and try again."
           : error instanceof Error &&
-              /password/i.test(error.message) &&
-              mode !== "sign-in"
-            ? error.message
-            : error instanceof Error &&
+              error instanceof Error &&
                 /SITE_URL|recovery link/i.test(error.message)
               ? error.message
               : "We couldn’t complete that request. Check your connection and try again.";
@@ -231,7 +252,7 @@ export function AuthPage({
     setFeedback(null);
     const { error } = await supabase.auth.resend({
       type: "signup",
-      email: email.trim(),
+      email: getValues("email").trim(),
       options: { emailRedirectTo: callbackUrl },
     });
     setFeedback(
@@ -279,7 +300,7 @@ export function AuthPage({
         setFeedback({
           kind: "error",
           title: "Google sign-in could not start",
-          text: "Morrow could not start Google sign-in. Your account and device-local work are unchanged. Try again, or use email and password.",
+          text: "Morrow could not start Google sign-in. Try again, or use email and password.",
         });
         setBusy(false);
         return;
@@ -290,7 +311,7 @@ export function AuthPage({
       setFeedback({
         kind: "error",
         title: "Google sign-in could not start",
-        text: "Morrow could not start Google sign-in. Your account and device-local work are unchanged. Try again, or use email and password.",
+        text: "Morrow could not start Google sign-in. Try again, or use email and password.",
       });
       setBusy(false);
     }
@@ -313,36 +334,33 @@ export function AuthPage({
       : null);
 
   return (
-    <main className="min-h-dvh bg-background px-5 py-10 text-foreground sm:px-8 sm:py-16">
-      <div className="mx-auto flex min-h-[calc(100dvh-5rem)] w-full max-w-md flex-col justify-center gap-6 sm:min-h-[calc(100dvh-8rem)]">
-        <Link href="/" className="w-fit text-sm font-semibold text-foreground">
-          Morrow
+    <main className={authMode ? "min-h-dvh bg-card text-foreground lg:grid lg:grid-cols-[48fr_52fr] lg:gap-5 lg:p-5" : "min-h-dvh bg-card text-foreground"}>
+      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-8 sm:px-10 lg:min-h-[calc(100dvh-40px)] lg:px-0">
+        <Link href="/" className="w-fit" aria-label="Morrow home">
+          <MorrowLogo />
         </Link>
         <section
-          className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8"
+          className="w-full"
           aria-labelledby="auth-title"
         >
           <header className="mb-6 space-y-2">
             <h1
               id="auth-title"
-              className="font-heading text-2xl font-semibold leading-8"
+              className="font-heading text-3xl font-semibold leading-tight sm:text-4xl"
             >
               {title}
             </h1>
-            <p className="text-sm leading-6 text-muted-foreground">
-              Your workspace stays available on this device, whether or not you
-              sign in.
+            <p className="text-sm leading-6 text-foreground/80">
+              {mode === "sign-in" ? "Make room for your next idea." : mode === "sign-up" ? "A little space for your next good idea." : mode === "forgot" ? "Enter your email and we’ll send you a reset link." : "Choose a new password for your account."}
             </p>
           </header>
 
-          <div className="mb-5">{localNotice}</div>
           {!configured && (
             <p
               className="mb-5 rounded-xl border border-border bg-muted px-4 py-3 text-sm text-muted-foreground"
               role="status"
             >
-              Supabase authentication is not configured. You can keep using
-              Morrow’s manual, device-local workspace.
+              Authentication is currently unavailable. Please try again later.
             </p>
           )}
           {isReset && !recoveryAvailable && (
@@ -355,28 +373,34 @@ export function AuthPage({
             </p>
           )}
 
-          <form className="space-y-4" onSubmit={submit}>
+          <form noValidate className="flex flex-col gap-4" onSubmit={handleSubmit(submit)}>
             {mode !== "reset" && (
-              <label className="block space-y-2 text-sm font-medium">
-                Email
+              <Field className="gap-2" data-invalid={fieldErrors.email ? true : undefined}>
+                <FieldLabel htmlFor="auth-email">Email</FieldLabel>
                 <Input
+                  id="auth-email"
                   type="email"
-                  name="email"
                   autoComplete="email"
+                  placeholder="you@example.com"
                   required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  aria-invalid={fieldErrors.email ? true : undefined}
+                  aria-describedby={fieldErrors.email ? "auth-email-error" : undefined}
+                  {...register("email", {
+                    required: "Enter your email address.",
+                    validate: value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) || "Enter an email address in the format you@example.com.",
+                  })}
                   className="min-h-11"
                 />
-              </label>
+                {fieldErrors.email && <FieldError id="auth-email-error">{fieldErrors.email.message}</FieldError>}
+              </Field>
             )}
             {mode !== "forgot" && (
-              <label className="block space-y-2 text-sm font-medium">
-                {passwordLabel}
-                <span className="flex gap-2">
+              <Field className="gap-2" data-invalid={fieldErrors.password ? true : undefined}>
+                <FieldLabel htmlFor="auth-password">{passwordLabel}</FieldLabel>
+                <span className="relative block">
                   <Input
+                    id="auth-password"
                     type={showPassword ? "text" : "password"}
-                    name="password"
                     autoComplete={
                       mode === "sign-in"
                         ? "current-password"
@@ -385,43 +409,57 @@ export function AuthPage({
                           : "new-password"
                     }
                     required
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    className="min-h-11"
+                    placeholder={mode === "sign-in" ? "Enter your password" : isReset ? "Create a new password" : "Create a password"}
+                    aria-invalid={fieldErrors.password ? true : undefined}
+                    aria-describedby={fieldErrors.password ? "auth-password-error" : undefined}
+                    {...register("password", {
+                      required: "Enter your password.",
+                      deps: mode === "sign-up" || isReset ? "confirmPassword" : undefined,
+                    })}
+                    className="min-h-11 pr-12"
                   />
                   <Button
                     type="button"
-                    variant="secondary"
-                    className="min-h-11"
+                    variant="ghost"
+                    className="absolute right-1 top-1/2 size-9 min-h-9 min-w-9 -translate-y-1/2 rounded-md"
                     onClick={() => setShowPassword((value) => !value)}
                     aria-label={
                       showPassword ? "Hide password" : "Show password"
                     }
                   >
-                    {showPassword ? "Hide" : "Show"}
+                    {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
                   </Button>
                 </span>
-              </label>
+                {fieldErrors.password && <FieldError id="auth-password-error">{fieldErrors.password.message}</FieldError>}
+              </Field>
             )}
+            {mode === "sign-in" && <div className="text-right"><Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href="/forgot-password">Forgot password?</Link></div>}
             {(mode === "sign-up" || isReset) && (
-              <label className="block space-y-2 text-sm font-medium">
-                Confirm {isReset ? "new " : ""}password
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  name="confirm-password"
+              <Field className="gap-2" data-invalid={fieldErrors.confirmPassword ? true : undefined}>
+                <FieldLabel htmlFor="auth-confirm-password">Confirm {isReset ? "new " : ""}password</FieldLabel>
+                <span className="relative block"><Input
+                  id="auth-confirm-password"
+                  type={showConfirmation ? "text" : "password"}
                   autoComplete="new-password"
+                  placeholder="Re-enter your password"
+                  aria-invalid={fieldErrors.confirmPassword ? true : undefined}
+                  aria-describedby={fieldErrors.confirmPassword ? "auth-confirm-error" : undefined}
                   required
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  className="min-h-11"
-                />
-              </label>
+                  {...register("confirmPassword", {
+                    required: "Confirm your password.",
+                    validate: value => value === getValues("password") || "Passwords do not match.",
+                  })}
+                  className="min-h-11 pr-12"
+                /><Button type="button" variant="ghost" className="absolute right-1 top-1/2 size-9 min-h-9 min-w-9 -translate-y-1/2 rounded-md" onClick={() => setShowConfirmation(value => !value)} aria-label={showConfirmation ? "Hide confirmation password" : "Show confirmation password"}>{showConfirmation ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</Button></span>
+                {fieldErrors.confirmPassword && <FieldError id="auth-confirm-error">{fieldErrors.confirmPassword.message}</FieldError>}
+              </Field>
             )}
             {visibleFeedback && (
               <Alert
                 className="w-full"
+                variant="inline"
                 tone={visibleFeedback.kind === "error" ? "danger" : "success"}
-                title={visibleFeedback.title ?? (
+                title={visibleFeedback.text === "Email or password is incorrect. Check your details and try again." ? undefined : visibleFeedback.title ?? (
                   visibleFeedback.kind === "error"
                     ? "We couldn’t complete that request"
                     : "Request received"
@@ -440,8 +478,8 @@ export function AuthPage({
             )}
             <Button
               type="submit"
-              className="min-h-11 w-full"
-              disabled={busy || !configured || (isReset && !recoveryAvailable)}
+              className="min-h-11 w-full font-semibold"
+              disabled={busy || isSubmitting || !configured || (isReset && !recoveryAvailable)}
             >
               {busy
                 ? mode === "sign-in"
@@ -458,7 +496,7 @@ export function AuthPage({
                 type="button"
                 variant="secondary"
                 className="min-h-11 w-full"
-                disabled={busy || !configured}
+                disabled={busy || isSubmitting || !configured}
                 onClick={resendConfirmation}
               >
                 Resend confirmation email
@@ -475,11 +513,12 @@ export function AuthPage({
               </div>
               <Button
                 type="button"
-                variant="secondary"
-                className="min-h-11 w-full"
+                variant="outline"
+                className="min-h-11 w-full bg-card font-semibold"
                 disabled={busy || !configured || googleCapability === false}
                 onClick={continueWithGoogle}
               >
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48"><path fill="#4285f4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.9 6-15z"/><path fill="#34a853" d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.7-5.1c-1.8 1.2-4.2 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.7v5.3A20 20 0 0 0 24 44z"/><path fill="#fbbc05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.7a20 20 0 0 0 0 17.8z"/><path fill="#ea4335" d="M24 12c3 0 5.7 1 7.8 3l5.9-5.8A19.8 19.8 0 0 0 24 4 20 20 0 0 0 5.7 15.1l6.9 5.3C14.2 15.6 18.7 12 24 12z"/></svg>
                 Continue with Google
               </Button>
               {configured && googleCapability === false && (
@@ -497,30 +536,24 @@ export function AuthPage({
             </>
           )}
 
-          <nav className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <nav className="mt-5 text-center text-sm">
             {mode === "sign-in" && (
-              <>
-                <Link
-                  className="text-muted-foreground underline-offset-4 hover:underline"
-                  href="/forgot-password"
-                >
-                  Forgot password?
-                </Link>
+              <p>New to Morrow?{" "}
                 <Link
                   href={`/sign-up?next=${encodeURIComponent(next)}`}
-                  className="underline underline-offset-4"
+                  className="font-semibold underline-offset-4 hover:underline"
                 >
-                  Create account
+                  Create an account
                 </Link>
-              </>
+              </p>
             )}
             {mode === "sign-up" && (
-              <Link
+              <p>Already have an account?{" "}<Link
                 href={`/sign-in?next=${encodeURIComponent(next)}`}
-                className="underline underline-offset-4"
+                className="font-semibold underline-offset-4 hover:underline"
               >
-                Already have an account? Sign in
-              </Link>
+                Sign in
+              </Link></p>
             )}
             {mode === "forgot" && (
               <Link
@@ -541,6 +574,7 @@ export function AuthPage({
           </nav>
         </section>
       </div>
+      {authMode && <AuthVisual mode={mode === "sign-up" ? "sign-up" : "sign-in"} />}
     </main>
   );
 }

@@ -8,6 +8,8 @@ alwaysApply: false
 
 ## Morrow precedence
 
+For inline feedback, use the Morrow `Alert` inline variant with semantic danger, success, warning, or info tones. Keep the surface flat, text readable, and a meaningful icon or label alongside color; short messages may omit a title. Do not apply feedback colors to ordinary cards, dialogs, or quiet save status. Green success is distinct from the lime primary action.
+
 The project instructions, root `DESIGN.md`, and `docs/handoff/2026-11-24/current/UIARC-INTEGRATION.txt` override conflicting stock guidance below. For Stitch-derived UI, read `.agents/rules/stitch-to-morrow.md` before implementing or reviewing. shadcn/Base UI remains the baseline; reuse fitting approved components. Introduce Arc only after the repository's component review. Use Morrow's light neutral/lime tokens, DM Sans, specified weights, radii, and route-appropriate widths. Do not import stock foundation CSS globally until its selectors and overlapping variables have an inspected Morrow theme bridge. Preserve existing visible keyboard focus; foundation import is not a prerequisite for focus styling. Centralized Arc adaptation is permitted where a wrapper/theme cannot reach the necessary style. Retain dependency, accessibility, state, and reduced-motion checks. This amendment does not authorize visual conversion or new components outside an approved phase.
 
 When building or polishing UI, follow the Arc skill at `.claude/skills/arc/` (start with `SKILL.md`). Prefer Arc components and blocks over hand-rolled UI.

@@ -10,24 +10,90 @@ const notice = "Existing ideas and drafts are stored in this browser and remain 
 test.beforeAll(async () => fs.mkdir(evidenceDir, { recursive: true }))
 test.setTimeout(120_000)
 
-test("sign-in and signup keep the device-local policy visible at desktop and mobile widths", async ({ page }) => {
+test("sign-in and signup remain usable at desktop and mobile widths", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" })
+  await page.waitForLoadState("networkidle")
   await expect(page.getByRole("heading", { name: "Sign in to Morrow." })).toBeVisible()
-  await expect(page.getByText(notice, { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible()
   await page.getByLabel("Email").focus()
   await expect(page.getByLabel("Email")).toBeFocused()
+  await page.getByLabel("Password", { exact: true }).fill("fixture-password")
+  await page.getByRole("button", { name: "Show password" }).click()
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text")
+  await page.getByRole("button", { name: "Hide password" }).click()
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password")
   await page.screenshot({ path: path.join(evidenceDir, "sign-in-desktop.png"), fullPage: true, animations: "disabled", timeout: 60_000 })
   await page.goto("/sign-up", { waitUntil: "domcontentloaded" })
-  await expect(page.getByRole("heading", { name: "Create your Morrow account." })).toBeVisible()
-  await expect(page.getByText(notice, { exact: true })).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible()
   await page.screenshot({ path: path.join(evidenceDir, "sign-up-desktop.png"), fullPage: true, animations: "disabled", timeout: 60_000 })
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" })
-  await expect(page.getByText(notice, { exact: true })).toBeVisible()
-  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390)
+  await page.waitForLoadState("networkidle")
+  await expect(page.getByLabel("Email")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: path.join(evidenceDir, "sign-in-mobile.png"), fullPage: false, animations: "disabled", timeout: 60_000 })
+})
+
+test("auth custom validation focuses fields, corrects errors, and keeps values after a provider rejection", async ({ page }) => {
+  let signupCalls = 0
+  await page.route("**/auth/v1/signup*", async route => {
+    const request = route.request()
+    if (request.method() === "POST") signupCalls += 1
+    await route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({ error_code: "weak_password", msg: "Password does not meet the project policy." }),
+    })
+  })
+
+  for (const [index, viewport] of [{ width: 1280, height: 900 }, { width: 390, height: 844 }].entries()) {
+    await page.setViewportSize(viewport)
+    await page.goto("/sign-up", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    const email = page.getByLabel("Email")
+    const password = page.getByLabel("Password", { exact: true })
+    const confirmation = page.getByLabel("Confirm password")
+    const submit = page.getByRole("button", { name: "Create account" })
+    await expect(submit).toBeEnabled()
+    expect(await page.locator("form").first().evaluate(form => (form as HTMLFormElement).noValidate)).toBe(true)
+    await expect(email).toHaveAttribute("type", "email")
+    await expect(email).toHaveAttribute("autocomplete", "email")
+    await expect(email).toHaveValue("")
+    await expect(password).toHaveValue("")
+    await expect(confirmation).toHaveValue("")
+    expect(signupCalls).toBe(index)
+
+    await submit.click()
+    await expect(page.getByText("Enter your email address.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Enter your password.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Confirm your password.", { exact: true })).toBeVisible()
+    await expect(email).toBeFocused()
+    expect(signupCalls).toBe(index)
+    expect(signupCalls).toBe(index)
+
+    await email.fill("not-an-email")
+    await password.fill("fixture-password")
+    await confirmation.fill("different-password")
+    await confirmation.blur()
+    await expect(page.getByText("Enter an email address in the format you@example.com.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeVisible()
+    await expect(confirmation).toHaveAttribute("aria-invalid", "true")
+
+    await email.fill("fixture@example.com")
+    await confirmation.fill("fixture-password")
+    await confirmation.press("Enter")
+    await expect(page.getByRole("alert").filter({ hasText: "password wasn’t accepted" })).toBeVisible()
+    await expect(page.getByText("This password doesn’t meet the account’s security requirements. Try a different password.", { exact: true })).toBeVisible()
+    await expect(email).toHaveValue("fixture@example.com")
+    await expect(password).toHaveValue("fixture-password")
+    await expect(confirmation).toHaveValue("fixture-password")
+    expect(signupCalls).toBe(index + 1)
+  }
 })
 
 test("You account preserves all device-local storage and explains its visibility policy", async ({ page }) => {
@@ -59,6 +125,75 @@ test("You account preserves all device-local storage and explains its visibility
   await expect(page.getByText(notice, { exact: true })).toBeVisible()
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390)
   await page.screenshot({ path: path.join(evidenceDir, "you-account-mobile.png"), fullPage: false, animations: "disabled", timeout: 60_000 })
+})
+
+test("You account dialogs use inline validation and retain values on desktop and mobile", async ({ page }) => {
+  await page.route("**/auth/v1/**", route => route.abort())
+  for (const [index, viewport] of [{ width: 1280, height: 900 }, { width: 390, height: 844 }].entries()) {
+    await page.setViewportSize(viewport)
+    await page.goto("/auth-preview", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    await expect(page.getByRole("heading", { name: "Review account" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Change email" })).toBeVisible()
+
+    await page.getByRole("button", { name: "Change email" }).click()
+    const email = page.getByLabel("New email")
+    await expect(page.getByText("Current email", { exact: true })).toBeVisible()
+    const currentEmail = page.getByRole("dialog").locator("p").filter({ hasText: "review@example.com" })
+    await expect(currentEmail).toBeVisible()
+    await expect(currentEmail).toHaveJSProperty("tagName", "P")
+    await expect(email).toHaveAttribute("type", "email")
+    await expect(email).toHaveAttribute("autocomplete", "email")
+    await expect(email).toHaveAttribute("placeholder", "Enter your new email address")
+    expect(await email.locator("xpath=ancestor::*[@data-slot='field']").evaluate(node => getComputedStyle(node).gap)).toBe("8px")
+    expect(await email.evaluate(node => (node as HTMLInputElement).form?.noValidate)).toBe(true)
+    await page.screenshot({ path: path.join(evidenceDir, `account-email-dialog-${index ? "mobile" : "desktop"}.png`), fullPage: false, animations: "disabled", timeout: 60_000 })
+
+    await page.getByRole("button", { name: "Update email" }).click()
+    await expect(page.getByText("Enter your new email address.", { exact: true })).toBeVisible()
+    await expect(email).toBeFocused()
+    await email.fill("bad-email")
+    await page.getByRole("button", { name: "Update email" }).click()
+    await expect(page.getByText("Enter an email address in the format you@example.com.", { exact: true })).toBeVisible()
+    await expect(email).toHaveValue("bad-email")
+    await email.fill("new@example.com")
+    await expect(page.getByText("Enter an email address in the format you@example.com.", { exact: true })).toBeHidden()
+    expect(await email.evaluate(node => getComputedStyle(node).boxShadow)).not.toBe("none")
+    await page.getByRole("button", { name: "Update email" }).click()
+    await expect(page.getByRole("alert")).toBeVisible()
+    await expect(email).toHaveValue("new@example.com")
+    await page.getByRole("button", { name: "Cancel" }).click()
+
+    await page.getByRole("button", { name: "Set or change password" }).click()
+    const password = page.getByLabel("New password")
+    const confirmation = page.getByLabel("Confirm password")
+    await expect(password).toHaveAttribute("autocomplete", "new-password")
+    await expect(password).toHaveAttribute("placeholder", "Create a new password")
+    await page.screenshot({ path: path.join(evidenceDir, `account-password-dialog-${index ? "mobile" : "desktop"}.png`), fullPage: false, animations: "disabled", timeout: 60_000 })
+
+    await password.fill("fixture-password")
+    await confirmation.fill("different-password")
+    await page.getByRole("button", { name: "Save password" }).click()
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeVisible()
+    await expect(confirmation).toHaveAttribute("aria-invalid", "true")
+    await confirmation.fill("fixture-password")
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeHidden()
+    await confirmation.press("Enter")
+    await expect(page.getByRole("alert")).toBeVisible()
+    await expect(page.getByText("Morrow could not update this account. Your current account details remain in place.", { exact: true })).toBeVisible()
+    await expect(password).toHaveValue("fixture-password")
+    await expect(confirmation).toHaveValue("fixture-password")
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", viewport.width)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("button", { name: "Set or change password" })).toBeVisible()
+    if (index === 1) {
+      await page.getByRole("button", { name: "Sign out", exact: true }).click()
+      await expect(page.getByRole("dialog", { name: "Sign out of Morrow?" })).toBeVisible()
+      await expect(page.getByText("Your saved ideas and drafts will remain in this browser.", { exact: true })).toBeVisible()
+      await page.screenshot({ path: path.join(evidenceDir, "account-sign-out-dialog-mobile.png"), fullPage: false, animations: "disabled", timeout: 60_000 })
+      await page.getByRole("button", { name: "Cancel" }).click()
+    }
+  }
 })
 
 test("malicious OAuth callback links cannot send the browser outside Morrow", async ({ page }) => {

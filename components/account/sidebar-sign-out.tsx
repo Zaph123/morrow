@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { ResponsiveDialogDrawer } from "@/components/ui/responsive-dialog-drawer";
 import { Button } from "@/components/ui/button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { hasUnsavedWork } from "@/hooks/use-unsaved-work";
+import { Alert } from "@/components/arc/alert/alert";
 
 export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
   const tooltipId = useId();
@@ -14,6 +16,7 @@ export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     const client = createSupabaseBrowserClient();
@@ -42,7 +45,7 @@ export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
     const client = createSupabaseBrowserClient();
     if (!client) {
       setError(
-        "Supabase is unavailable. You remain signed in; device-local work has not changed.",
+        "Account services are unavailable. You remain signed in; device-local work has not changed.",
       );
       return;
     }
@@ -80,6 +83,7 @@ export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
           : "w-full justify-start gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"}
         onClick={() => {
           setError("");
+          setConfirmDiscard(false);
           setOpen(true);
         }}
       >
@@ -97,19 +101,14 @@ export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
           setOpen(false);
           return true;
         }}
-        title="Sign out of Morrow?"
-        description="This ends your Supabase sign-in session. Existing ideas and drafts remain in this browser and are not secured or removed."
+        title={confirmDiscard ? "Unsaved changes" : "Sign out of Morrow?"}
+        description={confirmDiscard ? "Your unsaved changes will be lost if you sign out. Save or copy them first, or choose to sign out anyway." : "Your saved ideas and drafts will remain in this browser."}
       >
         <div className="space-y-4">
-          <p className="text-sm leading-6 text-muted-foreground">
-            If this page has unsaved editor text, cancel and save or copy it
-            first. Continuing may discard text that has not been saved. Signing
-            out does not upload or change local records.
-          </p>
           {error && (
-            <p role="alert" className="text-sm text-destructive">
+            <Alert variant="inline" tone="danger">
               {error}
-            </p>
+            </Alert>
           )}
           <div className="flex justify-end gap-2">
             <Button
@@ -124,9 +123,9 @@ export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
               variant="destructive"
               className="min-h-11"
               disabled={busy}
-              onClick={() => void signOut()}
+              onClick={() => { if (!confirmDiscard && hasUnsavedWork()) { setConfirmDiscard(true); return; } void signOut(); }}
             >
-              {busy ? "Signing out…" : "Sign out"}
+              {busy ? "Signing out…" : confirmDiscard ? "Sign out anyway" : "Sign out"}
             </Button>
           </div>
         </div>
