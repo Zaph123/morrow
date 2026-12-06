@@ -15,6 +15,7 @@ test("sign-in and signup remain usable at desktop and mobile widths", async ({ p
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" })
   await page.waitForLoadState("networkidle")
   await expect(page.getByRole("heading", { name: "Sign in to Morrow." })).toBeVisible()
+  await expect(page.getByText("Google availability could not be checked. Continuing will not change project settings.", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible()
   await page.getByLabel("Email").focus()
@@ -28,6 +29,7 @@ test("sign-in and signup remain usable at desktop and mobile widths", async ({ p
   await page.goto("/sign-up", { waitUntil: "domcontentloaded" })
   await page.waitForLoadState("networkidle")
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible()
+  await expect(page.getByText("Google availability could not be checked. Continuing will not change project settings.", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible()
   await page.screenshot({ path: path.join(evidenceDir, "sign-up-desktop.png"), fullPage: true, animations: "disabled", timeout: 60_000 })
 
@@ -134,6 +136,7 @@ test("You account dialogs use inline validation and retain values on desktop and
     await page.goto("/auth-preview", { waitUntil: "domcontentloaded" })
     await page.waitForLoadState("networkidle")
     await expect(page.getByRole("heading", { name: "Review account" })).toBeVisible()
+    await expect(page.getByText("Google availability couldn’t be checked. You can still try to connect.", { exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Change email" })).toBeVisible()
 
     await page.getByRole("button", { name: "Change email" }).click()

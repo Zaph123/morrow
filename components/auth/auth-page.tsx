@@ -527,12 +527,6 @@ export function AuthPage({
                   password sign-in remain available.
                 </p>
               )}
-              {configured && googleCapability === null && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Google availability could not be checked. Continuing will not
-                  change project settings.
-                </p>
-              )}
             </>
           )}
 
