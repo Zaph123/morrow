@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { notifyWorkspaceChanged } from "@/hooks/use-workspace"
 import { createIdea } from "@/lib/workspace/repository"
+import { useUnsavedWork } from "@/hooks/use-unsaved-work"
 
 type IdeaCaptureProps = {
   onSaved?: (ideaId: string) => void
@@ -16,6 +17,7 @@ export function IdeaCapture({ onSaved, autofocus = false }: IdeaCaptureProps) {
   const [body, setBody] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  useUnsavedWork(!!body)
 
   async function handleSave() {
     if (saving) return

@@ -22,6 +22,7 @@ import { createIdea, readIdeas, readContentItems } from "@/lib/storage";
 import { formatDate } from "@/lib/format";
 import { sortByUpdatedDesc } from "@/lib/sort";
 import type { Idea, ContentItem } from "@/types";
+import { useUnsavedWork } from "@/hooks/use-unsaved-work";
 
 const COMPOSER_MIN_HEIGHT = 56;
 const COMPOSER_MAX_HEIGHT = 160;
@@ -43,6 +44,7 @@ export function HomePageClient() {
   const [captureText, setCaptureText] = useState("");
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [savedIdeaId, setSavedIdeaId] = useState<string | null>(null);
+  useUnsavedWork(!!captureText);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const heightControls = useRef<AnimationPlaybackControls | null>(null);

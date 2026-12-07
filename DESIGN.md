@@ -66,6 +66,8 @@ Morrow is a personal creator workspace for capturing ideas, developing writing a
 
 ## Colors
 
+Inline feedback uses flat, subtly tinted surfaces with restrained borders and a matching icon: destructive red for errors, green for success, amber for warnings, and blue for information. Use readable foreground text and a meaningful icon or label in addition to color. Short messages can omit a title; longer recovery guidance can include one. Success green is separate from the lime primary-action accent. Google connection status uses a neutral badge when unconnected and a subtle green badge when the authenticated account has a linked Google identity.
+
 Use lime with charcoal text for enabled primary actions. Use neutral controls for secondary actions and muted disabled treatment when an action cannot run. Use the danger role for sign-out and error feedback.
 
 Keep the desktop sidebar white with pale selected rows. The mobile navigation has a charcoal surface and a distinct selected pill. Keep the replaceable profile-cover gradient local to the cover.
@@ -127,3 +129,6 @@ The product lockup is the mark plus lowercase **morrow** exclusively, using the 
 Inherit `currentColor` from existing tokens: charcoal #121316 on light surfaces, white on charcoal, and charcoal on lime #D4FC30. Never use lime alone on white. Standalone favicon and app-icon files use fixed brand fills. The favicon has a lime tile, corner radius 14/64, and a centered optical artboard at 69% of the tile. The Apple icon is full bleed and square; the operating system supplies its corner mask.
 
 Allow clear space of 8 grid units beyond the 64-unit artboard, with 4 units minimum in constrained product UI. Do not stretch, add effects, or modify the slit. No historical logo candidates or fallback assets may be used in production.
+# Form and account presentation
+
+Use an 8px gap between a visible field label and its input, textarea or select, and 16–20px between field groups. Inline checkbox/radio labels and screen-reader-only labels retain their own layout. Keep complete, visible keyboard focus indicators. Account identity uses a real display name where available, otherwise the full account email. Device-local storage information remains concise and truthful; it does not imply cloud storage or account privacy.

@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   if (typeof body?.password !== "string" || body.password.length === 0 || body.password !== body.confirmPassword) return NextResponse.json({ ok: false }, { status: 400 })
 
   const { error } = await supabase.auth.updateUser({ password: body.password })
-  if (error) return NextResponse.json({ ok: false }, { status: 400 })
+  if (error) return NextResponse.json({ ok: false, code: error.code ?? "unknown" }, { status: 400 })
   const response = NextResponse.json({ ok: true })
   response.cookies.set(RECOVERY_COOKIE, "", { httpOnly: true, secure: siteUrl.protocol === "https:", sameSite: "strict", path: "/", maxAge: 0 })
   return response

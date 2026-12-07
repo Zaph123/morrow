@@ -19,6 +19,7 @@ import {
   updateContent,
 } from "@/lib/storage"
 import type { ContentItem, ContentPlatform, Idea } from "@/types"
+import { useUnsavedWork } from "@/hooks/use-unsaved-work"
 
 const PLATFORMS: WritingPlatformOption[] = [
   { value: "", label: "No platform" },
@@ -59,6 +60,7 @@ function StudioEditor({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [mounted, setMounted] = useState(false)
   const dirty = !existingContent || title !== existingContent.title || body !== existingContent.body || platform !== existingContent.platform
+  useUnsavedWork(mounted && dirty && (!!existingContent || !!title || !!body || !!platform))
   const saveStatus = isSaving
     ? "saving"
     : saveError

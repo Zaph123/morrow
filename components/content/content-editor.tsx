@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { WritingSurface, WritingSurfaceState, StudioEditorSkeleton, type WritingPlatformOption } from "@/components/studio/writing-surface"
 import { type SaveStatusKind } from "@/components/workspace/save-status"
+import { useUnsavedWork } from "@/hooks/use-unsaved-work"
 import {
   notifyWorkspaceChanged,
   useContentItem,
@@ -59,6 +60,7 @@ function CreateContentEditor({ sourceIdeaId }: { sourceIdeaId: string | null }) 
   const [saveError, setSaveError] = useState<string | null>(null)
   const [created, setCreated] = useState(false)
   const [seededFromIdea, setSeededFromIdea] = useState(false)
+  useUnsavedWork(!created && (!!title || !!body || !!platform))
 
   useEffect(() => {
     if (!sourceIdeaId || !idea || seededFromIdea) return
@@ -169,6 +171,7 @@ function EditContentEditor({ contentId }: { contentId: string }) {
   const loadedId = useRef<string | null>(null)
   const [savedItem, setSavedItem] = useState<ContentItem | null>(null)
   const dirty = savedItem !== null && (title !== savedItem.title || body !== savedItem.body || (platform || null) !== savedItem.platform)
+  useUnsavedWork(dirty || saveStatus === "error")
   const currentSaveStatus = saveStatus === "error" || saveStatus === "saving" ? saveStatus : dirty ? "dirty" : "saved"
 
   useEffect(() => {

@@ -8,6 +8,7 @@ import { useIdeaCapture } from "@/components/ideas/idea-capture-context"
 import { Button } from "@/components/ui/button"
 import { ResponsiveDialogDrawer } from "@/components/ui/responsive-dialog-drawer"
 import { Textarea } from "@/components/ui/textarea"
+import { useUnsavedWork } from "@/hooks/use-unsaved-work"
 
 export function IdeaCaptureDialog() {
   const {
@@ -22,6 +23,7 @@ export function IdeaCaptureDialog() {
     cancelDiscard,
     save,
   } = useIdeaCapture()
+  useUnsavedWork(open && !!text)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasDiscardOpen = useRef(false)
 
@@ -78,6 +80,7 @@ export function IdeaCaptureDialog() {
 
           {error ? (
             <Alert
+              variant="inline"
               id="idea-capture-save-error"
               tone="danger"
               title="Couldn’t save this idea"

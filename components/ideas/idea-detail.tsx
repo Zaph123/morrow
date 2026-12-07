@@ -19,6 +19,7 @@ import { getIdea, updateIdea, deleteIdea, getContentBySourceIdea } from "@/lib/s
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Idea, ContentItem } from "@/types";
+import { useUnsavedWork } from "@/hooks/use-unsaved-work";
 
 export function IdeaDetail({ ideaId }: { ideaId: string }) {
   const router = useRouter();
@@ -34,6 +35,7 @@ export function IdeaDetail({ ideaId }: { ideaId: string }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const dirty = idea !== null && editText !== idea.text;
+  useUnsavedWork(dirty || !!saveError);
 
   const loadIdea = useCallback(() => {
     try {
@@ -249,7 +251,7 @@ export function IdeaDetail({ ideaId }: { ideaId: string }) {
         }}
       >
         {deleteError ? (
-          <Alert id="idea-delete-error" tone="danger" title="Couldn’t delete this idea" className="mb-4">
+          <Alert variant="inline" id="idea-delete-error" tone="danger" title="Couldn’t delete this idea" className="mb-4">
             {deleteError} The idea and its drafts are still available.
           </Alert>
         ) : null}
