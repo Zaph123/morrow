@@ -1,0 +1,39 @@
+{
+  "scanned": "2026-12-06",
+  "scope": "app",
+  "routes": [
+    { "path": "/sign-in", "file": "app/(auth)/sign-in/page.tsx", "kind": "app screen" },
+    { "path": "/sign-up", "file": "app/(auth)/sign-up/page.tsx", "kind": "app screen" },
+    { "path": "/forgot-password", "file": "app/(auth)/forgot-password/page.tsx", "kind": "shared auth form; visual panel absent" },
+    { "path": "/reset-password", "file": "app/(auth)/reset-password/page.tsx", "kind": "shared auth form; visual panel absent" }
+  ],
+  "findings": {
+    "framework": "Next.js 16.4.6 App Router with React 19.3.0",
+    "styles": "Tailwind CSS 4 with app/globals.css as the shared token and base layer",
+    "font": "DM Sans loaded locally with next/font/local",
+    "palette": "Locked Morrow light neutral, lime primary, DM Sans system in DESIGN.md",
+    "shader": "Installed @paper-design/shaders-react 0.0.84 Warp component; current desktop render uses WebGL2 when visible and motion is allowed"
+  },
+  "preserve": [
+    "Morrow palette, DM Sans, spacing and radius tokens",
+    "auth logo placement, copy, fields, handlers, routes, validation, and Google sign-in behavior",
+    "same shared visual panel and three-card order across sign-in/signup",
+    "first card solid; other two translucent with readable foregrounds",
+    "existing mobile auth form and reduced-motion/manual fallback behavior"
+  ],
+  "introduce": [
+    "reference-led broad curved shader geometry with a stable static fallback",
+    "reduced shader contrast to strengthen form-versus-panel hierarchy",
+    "verified glass-card compositing using existing CSS and browser support"
+  ],
+  "material": {
+    "real": ["Morrow brand and auth copy already in the project", "user-approved auth reference image"],
+    "pictures": ["artifacts/references/auth/auth-page.png", "current application auth screens captured with Playwright"],
+    "absent": ["new product claims, user metrics, testimonials, or additional actions"]
+  },
+  "inferences": {
+    "audience": "Morrow creators signing in or creating an account",
+    "job": "authenticate to return to or enter the writing workspace",
+    "tone": "calm, optimistic, creator-owned; inferred from Morrow copy and locked design system"
+  }
+}

@@ -1,0 +1,10 @@
+shots/
+before/
+before.json
+before.txt
+compare.html
+after/
+after-production/
+*.webm
+production-check/
+production-check.tar
