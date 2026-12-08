@@ -21,7 +21,7 @@ export function ThemeSelect({ compact = false }: ThemeSelectProps) {
   const { preference, setPreference } = useThemePreference()
 
   return (
-    <div className={cn("grid gap-1.5", compact && "block")}>
+    <div className={cn("grid gap-2", compact && "block")}>
       {!compact ? (
         <label
           htmlFor={id}

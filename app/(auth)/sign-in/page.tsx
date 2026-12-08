@@ -1,5 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { AuthLoading } from "@/components/auth/auth-loading";
+import { AuthPanelLayout } from "@/components/auth/auth-panel-layout";
 import { AuthPage } from "@/components/auth/auth-page";
 import { authCallbackUrl, safeReturnPath } from "@/lib/supabase/auth-redirects";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
@@ -11,9 +13,11 @@ type SignInPageProps = {
 
 export default function SignInPage({ searchParams }: SignInPageProps) {
   return (
-    <Suspense fallback={<p role="status" className="mx-auto w-full max-w-md px-6 py-12 text-sm text-muted-foreground">Loading account form…</p>}>
-      <SignInContent searchParams={searchParams} />
-    </Suspense>
+    <AuthPanelLayout mode="sign-in">
+      <Suspense fallback={<AuthLoading mode="sign-in" />}>
+        <SignInContent searchParams={searchParams} />
+      </Suspense>
+    </AuthPanelLayout>
   );
 }
 

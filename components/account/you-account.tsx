@@ -187,7 +187,6 @@ export function YouAccount({ user, pageNotice, emailCallbackUrl, googleCapabilit
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-medium">Google</h2><span className={connected ? "inline-flex items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--feedback-success)_10%,var(--card))] px-2.5 py-1 text-xs font-medium text-foreground" : "inline-flex items-center rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground"}>{connected && <span aria-hidden="true" className="size-2 rounded-full bg-[var(--feedback-success)]" />}{connected ? "Connected" : "Not connected"}</span></div><p className="mt-1 text-sm text-muted-foreground">{connected ? "Use Google to sign in to this account." : "Another way to sign in to this account."}</p></div>
           {!connected && googleCapability !== false && <form action="/auth/link-google?next=%2Fsettings" method="post"><Button type="submit" variant="secondary" className="min-h-11 shrink-0">Connect Google</Button></form>}
           {!connected && googleCapability === false && <p className="text-sm text-muted-foreground">Google is not enabled for this Supabase project.</p>}
-          {!connected && googleCapability === null && <p role="status" className="text-sm text-muted-foreground">Google availability couldn’t be checked. You can still try to connect.</p>}
         </div>
       </section>
 
