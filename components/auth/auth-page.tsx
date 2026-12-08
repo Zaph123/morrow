@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { MorrowLogo } from "@/components/brand/morrow-logo";
-import { AuthVisual } from "@/components/auth/auth-visual";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ProviderCapability } from "@/lib/supabase/provider-capabilities";
@@ -333,9 +332,11 @@ export function AuthPage({
       ? { kind: "error" as const, text: authFragmentError }
       : null);
 
+  const PageContainer = authMode ? "div" : "main";
+
   return (
-    <main className={authMode ? "min-h-dvh bg-card text-foreground lg:grid lg:grid-cols-[48fr_52fr] lg:gap-5 lg:p-5" : "min-h-dvh bg-card text-foreground"}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-8 sm:px-10 lg:min-h-[calc(100dvh-40px)] lg:px-0">
+    <PageContainer className={authMode ? "mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-8 sm:px-10 lg:min-h-[calc(100dvh-40px)] lg:px-0" : "min-h-dvh bg-card text-foreground"}>
+      <div className={authMode ? "w-full" : "mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-8 sm:px-10 lg:min-h-[calc(100dvh-40px)] lg:px-0"}>
         <Link href="/" className="w-fit" aria-label="Morrow home">
           <MorrowLogo />
         </Link>
@@ -568,7 +569,6 @@ export function AuthPage({
           </nav>
         </section>
       </div>
-      {authMode && <AuthVisual mode={mode === "sign-up" ? "sign-up" : "sign-in"} />}
-    </main>
+    </PageContainer>
   );
 }

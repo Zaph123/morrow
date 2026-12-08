@@ -1,4 +1,6 @@
-﻿@import "tailwindcss";
+/* Hallmark · v2.0.0 · redesign: full · scope: app · theme: Morrow locked · job: account access · preserve auth flows, content, logo and card order */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V4 · weakest: S · bring the Morrow idea-to-writing story into the refractive panel geometry */
+@import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -116,6 +118,13 @@ body:has(.home-actions) {
   --home-blank-color: #0d9488;           /* teal-600 */
   --studio-idea-badge: #d2efe2;
   --studio-discuss-badge: #fdddcf;
+  --auth-art-ivory: #f5f5e3;
+  --auth-art-sage: #cfe4ad;
+  --auth-art-leaf: #88bd59;
+  --auth-art-forest: #245f30;
+  --auth-art-lime: var(--primary);
+  --auth-art-ink: #15391e;
+  --auth-art-glass-fallback: #e7f0d5;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -2488,4 +2497,69 @@ html[data-sidebar-collapsed="true"] .app-sidebar,
 @media (max-width: 767px) {
   #main-content:has(.studio-editor-composition) { height: auto; min-height: 0; overflow-y: auto; padding: 1.5rem 1.5rem calc(112px + env(safe-area-inset-bottom)); }
   #main-content:has(.studio-editor-composition) > div { height: auto; }
+}
+
+.auth-visual-panel {
+  color: var(--auth-art-ink);
+  background-color: var(--auth-art-sage);
+}
+
+.auth-visual-canvas {
+  background-color: var(--auth-art-sage);
+  background-image:
+    radial-gradient(
+      150% 97% at -12% 118%,
+      transparent 47.7%,
+      color-mix(in srgb, var(--auth-art-lime) 92%, transparent) 48.05%,
+      transparent 48.5%
+    ),
+    radial-gradient(
+      125% 81% at 110% -3%,
+      var(--auth-art-forest) 0 28%,
+      var(--auth-art-leaf) 47%,
+      transparent 68%
+    ),
+    radial-gradient(
+      132% 80% at -13% 15%,
+      var(--auth-art-ivory) 0 46%,
+      transparent 46.5%
+    ),
+    radial-gradient(
+      133% 77% at 111% 107%,
+      var(--auth-art-sage) 0 47%,
+      transparent 47.5%
+    ),
+    linear-gradient(137deg, var(--auth-art-ivory) 0%, var(--auth-art-sage) 52%, var(--auth-art-forest) 100%);
+}
+
+.auth-visual-warp {
+  opacity: 0.1;
+  mix-blend-mode: soft-light;
+}
+
+.auth-visual-copy {
+  background: transparent;
+}
+
+.auth-visual-card {
+  border: 1px solid color-mix(in srgb, var(--card) 66%, transparent);
+  border-radius: var(--radius-panel);
+  padding: var(--space-4);
+  color: var(--auth-art-ink);
+}
+
+.auth-visual-card--featured {
+  background-color: var(--card);
+}
+
+.auth-visual-card--glass {
+  background-color: color-mix(in srgb, var(--card) 36%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(112%);
+  backdrop-filter: blur(12px) saturate(112%);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .auth-visual-card--glass {
+    background-color: var(--auth-art-glass-fallback);
+  }
 }

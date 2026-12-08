@@ -1,5 +1,7 @@
 import { connection } from "next/server"
 import { Suspense } from "react"
+import { AuthLoading } from "@/components/auth/auth-loading"
+import { AuthPanelLayout } from "@/components/auth/auth-panel-layout"
 import { AuthPage } from "@/components/auth/auth-page"
 import { authCallbackUrl, safeReturnPath } from "@/lib/supabase/auth-redirects"
 import { getSupabasePublicConfig } from "@/lib/supabase/config"
@@ -9,9 +11,11 @@ type SignUpPageProps = { searchParams: Promise<Record<string, string | string[] 
 
 export default function SignUpPage({ searchParams }: SignUpPageProps) {
   return (
-    <Suspense fallback={<p role="status" className="mx-auto w-full max-w-md px-6 py-12 text-sm text-muted-foreground">Loading account form…</p>}>
-      <SignUpContent searchParams={searchParams} />
-    </Suspense>
+    <AuthPanelLayout mode="sign-up">
+      <Suspense fallback={<AuthLoading mode="sign-up" />}>
+        <SignUpContent searchParams={searchParams} />
+      </Suspense>
+    </AuthPanelLayout>
   )
 }
 
