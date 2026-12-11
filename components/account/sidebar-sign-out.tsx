@@ -51,9 +51,18 @@ export function SidebarSignOut({ collapsed = false }: { collapsed?: boolean }) {
     }
     setBusy(true);
     setError("");
-    const { error: signOutError } = await client.auth.signOut({
-      scope: "local",
-    });
+    let signOutError: { message: string } | null = null;
+    try {
+      ({ error: signOutError } = await client.auth.signOut({
+        scope: "local",
+      }));
+    } catch {
+      setBusy(false);
+      setError(
+        "Sign out did not complete. You remain signed in; device-local work has not changed.",
+      );
+      return;
+    }
     setBusy(false);
     if (signOutError) {
       setError(

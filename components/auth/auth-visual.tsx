@@ -77,9 +77,9 @@ export function BrandShader({ desktopOnly = false }: { desktopOnly?: boolean }) 
           </linearGradient>
           <linearGradient id={`${sceneId}-surface`} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0" stopColor="var(--auth-art-ivory)" />
-            <stop offset="0.54" stopColor="var(--auth-art-ivory)" />
-            <stop offset="0.78" stopColor="var(--auth-art-sage)" />
-            <stop offset="0.9" stopColor="var(--auth-art-leaf)" />
+            <stop offset="0.36" stopColor="var(--auth-art-ivory)" />
+            <stop offset="0.65" stopColor="var(--auth-art-sage)" />
+            <stop offset="0.86" stopColor="var(--auth-art-leaf)" />
             <stop offset="1" stopColor="var(--auth-art-forest)" />
           </linearGradient>
           <linearGradient id={`${sceneId}-refraction`} x1="1" y1="0" x2="0" y2="1">
@@ -106,7 +106,7 @@ export function BrandShader({ desktopOnly = false }: { desktopOnly?: boolean }) 
           d="M 1000 72 C 950 218 846 341 650 432 C 454 523 218 567 0 548"
           fill="none"
           stroke={`url(#${sceneId}-seam)`}
-          strokeWidth="16"
+          strokeWidth="8"
         />
         <path
           d="M 1000 72 C 950 218 846 341 650 432 C 454 523 218 567 0 548"
@@ -169,7 +169,7 @@ export function AuthVisual({ mode }: { mode: "sign-in" | "sign-up" }) {
       className="auth-visual-panel relative hidden h-[calc(100dvh-40px)] overflow-hidden rounded-[20px] lg:flex lg:items-end"
     >
       <BrandShader desktopOnly />
-      <div className="auth-visual-copy relative w-full p-10 xl:px-12 xl:pt-12 xl:pb-[76px]">
+      <div className="auth-visual-copy relative w-full p-10 xl:px-12 xl:pt-12 xl:pb-19">
         <h2 className="max-w-[18ch] text-4xl font-medium leading-tight">
           {mode === "sign-up" ? (
             "Start with a thought."
@@ -186,7 +186,7 @@ export function AuthVisual({ mode }: { mode: "sign-in" | "sign-up" }) {
           {entries.map(({ Icon, title, text }, index) => (
             <div
               key={title}
-              className={`auth-visual-card min-h-[146px] ${index === 0 ? "auth-visual-card--featured" : "auth-visual-card--glass"}`}
+              className={`auth-visual-card min-h-36.5 ${index === 0 ? "auth-visual-card--featured" : "auth-visual-card--glass"}`}
             >
               <Icon className="mb-4 size-8" aria-hidden="true" />
               <p className="text-base font-semibold">{title}</p>

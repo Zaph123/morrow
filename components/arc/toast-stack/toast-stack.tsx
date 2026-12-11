@@ -475,8 +475,9 @@ export function ToastStack({ label = "Notifications", position = "bottom-right",
   function onFocus(event: FocusEvent<HTMLElement>) {
     const from = event.relatedTarget;
     if (!(from instanceof Node) || !event.currentTarget.contains(from)) returnFocus.current = from instanceof HTMLElement ? from : null;
-    // Only keyboard focus opens the stack; a mouse click on a button should not pin it open.
-    if (focusVisible(event.target)) setFocused(true);
+    // A focused dismiss/action control must not disappear, regardless of
+    // whether focus came from a keyboard, pointer, or assistive technology.
+    setFocused(true);
   }
 
   function onBlur(event: FocusEvent<HTMLElement>) {

@@ -68,7 +68,13 @@ Morrow is a personal creator workspace for capturing ideas, developing writing a
 
 Inline feedback uses flat, subtly tinted surfaces with restrained borders and a matching icon: destructive red for errors, green for success, amber for warnings, and blue for information. Use readable foreground text and a meaningful icon or label in addition to color. Short messages can omit a title; longer recovery guidance can include one. Success green is separate from the lime primary-action accent. Google connection status uses a neutral badge when unconnected and a subtle green badge when the authenticated account has a linked Google identity.
 
+Use the existing toast stack for brief confirmations of completed actions, such as “Password updated”; emit from the successful action only, never a query parameter or render effect. Use its shared five-second lifetime, accessible dismissal and hover/focus pause. Keep errors and retryable failures inline near their form, and keep instructions inline while another action is required. Do not automatically dismiss either. Alert titles are optional: omit generic headings on short messages, use task-specific copy and announce each message once. Map structured provider codes and status before fallback copy; connection advice is reserved for actual connection failures.
+
+Auth forms and streamed placeholders share `AuthFormFrame`: a 24px logo-to-heading gap, 8px heading-to-description gap, and 24px header-to-fields gap. Preserve the shared 8px label-to-control spacing and 16px field-group spacing. Split and centred pages share this rhythm, not absolute screen coordinates; short viewports scroll naturally.
+
 Use lime with charcoal text for enabled primary actions. Use neutral controls for secondary actions and muted disabled treatment when an action cannot run. Use the danger role for sign-out and error feedback.
+
+Active text selection uses shared `--selection-background` (soft lime) and `--selection-foreground` (readable dark text) base tokens across text, inputs and textareas. Keep this distinct from control focus and the primary-action surface. In forced-colors mode, use the system Highlight/HighlightText colors; inactive-window selection remains browser/system-controlled.
 
 Keep the desktop sidebar white with pale selected rows. The mobile navigation has a charcoal surface and a distinct selected pill. Keep the replaceable profile-cover gradient local to the cover.
 

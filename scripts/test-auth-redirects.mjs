@@ -3,6 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import vm from "node:vm"
 import ts from "typescript"
+import { createClient } from "@supabase/supabase-js"
 
 const filename = path.resolve("lib/supabase/auth-redirects.ts")
 const source = fs.readFileSync(filename, "utf8")
@@ -34,6 +35,33 @@ assert.equal(providerCapabilities.readGoogleCapability({ external: {} }), null)
 
 const previousSiteUrl = process.env.SITE_URL
 try {
+  for (const origin of ["http://localhost:3000", "https://morrow-space.vercel.app"]) {
+    process.env.SITE_URL = origin
+    const callback = api.authCallbackUrl("/reset-password", "recovery")
+    assert.equal(callback, `${origin}/auth/callback?next=%2Freset-password&flow=recovery`)
+    let requests = 0
+    // Exercise the installed SDK wire format without reaching any project or sending email.
+    const client = createClient("https://fixture.supabase.co", "fixture-publishable-key", {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: "pkce" },
+      global: { fetch: async (input, init) => {
+        requests++
+        const request = new URL(String(input))
+        assert.equal(request.pathname, "/auth/v1/recover")
+        assert.equal(request.searchParams.get("redirect_to"), callback)
+        assert.equal(init.method, "POST")
+        const body = JSON.parse(init.body)
+        assert.equal(body.email, "fixture@example.com")
+        assert.ok(body.code_challenge)
+        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } })
+      } },
+    })
+    const { error } = await client.auth.resetPasswordForEmail("fixture@example.com", { redirectTo: callback })
+    assert.equal(error, null)
+    assert.equal(requests, 1)
+    assert.equal(api.authCallbackUrl("/settings", "signup"), `${origin}/auth/callback?next=%2Fsettings&flow=signup`)
+    assert.equal(api.authCallbackUrl("/settings"), `${origin}/auth/callback?next=%2Fsettings`)
+    assert.equal(api.authCallbackUrl("//evil.example", "recovery"), `${origin}/auth/callback?next=%2F&flow=recovery`)
+  }
   process.env.SITE_URL = "https://morrow.example"
   assert.equal(api.authCallbackUrl("/settings", "email-change"), "https://morrow.example/auth/callback?next=%2Fsettings&flow=email-change")
   process.env.SITE_URL = "https://morrow.example/untrusted-path"
@@ -45,4 +73,4 @@ try {
   else process.env.SITE_URL = previousSiteUrl
 }
 
-console.log("Auth redirect checks passed: same-origin paths only, canonical SITE_URL, PKCE code and typed token_hash callbacks.")
+console.log("Auth redirect checks passed: canonical local/production recovery URLs and intercepted SDK requests, signup/OAuth contracts, safe paths, PKCE and typed token_hash parsing. No network requests.")

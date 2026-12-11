@@ -17,7 +17,7 @@ const phase4Results = process.env.MORROW_PHASE4_ARTIFACT_DIR
 
 export default defineConfig({
   testDir: "./tests/browser",
-  testMatch: authPhase ? "auth-account.spec.ts" : phase4 ? "phase-4.spec.ts" : phase3 ? "phase-3.spec.ts" : app ? (correction ? "phase-2-correction.spec.ts" : "phase-2.spec.ts") : "preflight.spec.ts",
+  testMatch: authPhase ? ["auth-account.spec.ts", "auth-feedback.spec.ts"] : phase4 ? "phase-4.spec.ts" : phase3 ? "phase-3.spec.ts" : app ? (correction ? "phase-2-correction.spec.ts" : "phase-2.spec.ts") : "preflight.spec.ts",
   globalSetup: app || phase3 || phase4 || authPhase ? "./tests/browser/server-setup.mjs" : undefined,
   fullyParallel: false,
   workers: 1,

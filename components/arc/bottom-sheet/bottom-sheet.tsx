@@ -45,6 +45,8 @@ export interface BottomSheetProps {
   /** Lets a controlled consumer reject a drag dismissal before the sheet animates closed. */
   onDismissRequest?: () => boolean;
   onPointerDownOutside?: ComponentProps<typeof DialogPrimitive.Content>["onPointerDownOutside"];
+  onOpenAutoFocus?: ComponentProps<typeof DialogPrimitive.Content>["onOpenAutoFocus"];
+  onCloseAutoFocus?: ComponentProps<typeof DialogPrimitive.Content>["onCloseAutoFocus"];
   closeLabel?: string;
   className?: string;
   children: ReactNode;
@@ -99,7 +101,7 @@ export function BottomSheet({ trigger, open: openProp, defaultOpen = false, onOp
   </DialogPrimitive.Root>;
 }
 
-function Sheet({ title, description, detents = [.45, .92], initialDetent = 0, onDetentChange, onDismissRequest, onPointerDownOutside, closeLabel = "Close", className, children, onDismiss }: Omit<BottomSheetProps, "trigger" | "open" | "defaultOpen" | "onOpenChange"> & { onDismiss: () => void }) {
+function Sheet({ title, description, detents = [.45, .92], initialDetent = 0, onDetentChange, onDismissRequest, onPointerDownOutside, onOpenAutoFocus, onCloseAutoFocus, closeLabel = "Close", className, children, onDismiss }: Omit<BottomSheetProps, "trigger" | "open" | "defaultOpen" | "onOpenChange"> & { onDismiss: () => void }) {
   const [isPresent, safeToRemove] = usePresence();
   const reduced = useReducedMotion() ?? false;
   const detentKey = detents.join(",");
@@ -382,7 +384,8 @@ function Sheet({ title, description, detents = [.45, .92], initialDetent = 0, on
       asChild
       forceMount
       {...(description ? {} : { "aria-describedby": undefined })}
-      onOpenAutoFocus={event => { event.preventDefault(); sheetRef.current?.focus({ preventScroll: true }); }}
+      onOpenAutoFocus={event => { onOpenAutoFocus?.(event); event.preventDefault(); sheetRef.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={onCloseAutoFocus}
       // Radix waits for the click before treating a press as outside. A press on the trigger while the sheet leaves reopens it first, so that press must not close it again.
       onPointerDownOutside={event => { onPointerDownOutside?.(event); const { present, at } = presenceChange.current; if (event.defaultPrevented || !present || event.detail.originalEvent.timeStamp < at) event.preventDefault(); }}
     >

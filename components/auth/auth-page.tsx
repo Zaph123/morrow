@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { MorrowLogo } from "@/components/brand/morrow-logo";
+import { AuthFormFrame, AuthFormHeading } from "@/components/auth/auth-form-frame";
+import { authErrorMessage } from "@/lib/auth/feedback";
 import { useRouter } from "next/navigation";
+import { PasswordRequirements } from "@/components/auth/password-requirements";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { validateNewPassword } from "@/lib/auth/password-policy";
 import type { ProviderCapability } from "@/lib/supabase/provider-capabilities";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/ui/button";
@@ -51,12 +54,14 @@ export function AuthPage({
 }) {
   const router = useRouter();
   const {
+    control,
     register,
     handleSubmit,
     getValues,
     reset,
     setError,
-    formState: { errors: fieldErrors, isSubmitting },
+    trigger,
+    formState: { errors: fieldErrors, isSubmitting, touchedFields, submitCount },
   } = useForm<AuthFormValues>({
     mode: "onTouched",
     reValidateMode: "onChange",
@@ -64,6 +69,7 @@ export function AuthPage({
     shouldUseNativeValidation: false,
     defaultValues: { email: "", password: "", confirmPassword: "" },
   });
+  const passwordValue = useWatch({ control, name: "password", defaultValue: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,12 +77,18 @@ export function AuthPage({
     notice
       ? {
           kind: noticeKind,
-          title: noticeKind === "success" ? "Email confirmed" : "Sign-in link issue",
+          title: mode === "sign-in" && noticeKind === "error" ? "Sign-in link issue" : undefined,
           text: notice,
         }
       : null,
   );
   const [accepted, setAccepted] = useState(false);
+  const [resetComplete, setResetComplete] = useState(false);
+  const completionHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Focus announces completion once, without a duplicate live-region message.
+    if (resetComplete) completionHeading.current?.focus();
+  }, [resetComplete]);
   const authFragmentError = useSyncExternalStore(
     subscribeToAuthFragment,
     getAuthFragmentError,
@@ -108,6 +120,16 @@ export function AuthPage({
   }, [authFragmentError, mode]);
 
   const isReset = mode === "reset";
+  const confirmationTouched = touchedFields.confirmPassword;
+
+  useEffect(() => {
+    if (
+      (mode === "sign-up" || isReset) &&
+      (confirmationTouched || submitCount > 0)
+    ) {
+      void trigger("confirmPassword");
+    }
+  }, [confirmationTouched, isReset, mode, passwordValue, submitCount, trigger]);
   const title =
     mode === "sign-in"
       ? "Sign in to Morrow."
@@ -162,7 +184,7 @@ export function AuthPage({
           setAccepted(true);
           setFeedback({
             kind: "success",
-            text: `Supabase accepted a confirmation request for ${values.email.trim()}. Check your email to continue; delivery has not been verified here.`,
+            text: "Check your inbox for a confirmation email. Follow the link to finish creating your account.",
           });
         }
       } else if (mode === "forgot") {
@@ -192,6 +214,10 @@ export function AuthPage({
         });
         if (!response.ok) {
           const result = await response.json().catch(() => null) as { code?: string } | null;
+          if ((response.status === 401 || response.status === 403) && !result?.code) {
+            setFeedback({ kind: "error", text: "We couldn’t authorize this password reset. Request a new reset link and try again." });
+            return;
+          }
           if (result?.code === "weak_password") {
             setError("password", {
               type: "server",
@@ -199,24 +225,25 @@ export function AuthPage({
             }, { shouldFocus: true });
             setFeedback({
               kind: "error",
-              title: "Password not updated",
               text: "The password service rejected this password. Review the field message and try again.",
             });
             return;
           }
-          throw new Error(
-            "Supabase could not update this password. Your recovery link may have expired; request a fresh one and retry.",
-          );
+          throw { code: result?.code, status: response.status };
         }
         reset({ email: values.email, password: "", confirmPassword: "" });
-        setFeedback({ kind: "success", text: "Your password was updated." });
-        router.refresh();
+        setFeedback(null);
+        setResetComplete(true);
       }
     } catch (error) {
       const code =
         "code" in Object(error)
           ? String((error as { code?: unknown }).code ?? "")
           : "";
+      if (code === "same_password" && mode === "reset") {
+        setError("password", { type: "server", message: authErrorMessage(error, "reset") }, { shouldFocus: true });
+        return;
+      }
       if (code === "weak_password" && mode !== "sign-in") {
         setError("password", {
           type: "server",
@@ -224,21 +251,11 @@ export function AuthPage({
         });
         setFeedback({
           kind: "error",
-          title: "Password not accepted",
           text: "The password wasn’t accepted. Review the password field and try again.",
         });
         return;
       }
-      const message =
-        mode === "sign-in" &&
-        ["invalid_credentials", "user_not_found"].includes(code)
-          ? "Email or password is incorrect. Check your details and try again."
-          : error instanceof Error &&
-              error instanceof Error &&
-                /SITE_URL|recovery link/i.test(error.message)
-              ? error.message
-              : "We couldn’t complete that request. Check your connection and try again.";
-      setFeedback({ kind: "error", text: message });
+      setFeedback({ kind: "error", text: authErrorMessage(error, mode) });
     } finally {
       setBusy(false);
     }
@@ -249,23 +266,19 @@ export function AuthPage({
     if (!supabase || !callbackUrl) return;
     setBusy(true);
     setFeedback(null);
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email: getValues("email").trim(),
-      options: { emailRedirectTo: callbackUrl },
-    });
-    setFeedback(
-      error
-        ? {
-            kind: "error",
-            text: "We couldn’t request another confirmation email. Try again shortly.",
-          }
-        : {
-            kind: "success",
-            text: "Supabase accepted another confirmation request. Check your email; delivery has not been verified here.",
-          },
-    );
-    setBusy(false);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: getValues("email").trim(),
+        options: { emailRedirectTo: callbackUrl },
+      });
+      if (error) throw error;
+      setFeedback({ kind: "success", text: "Check your inbox for a confirmation email. Follow the link to finish creating your account." });
+    } catch (error) {
+      setFeedback({ kind: "error", text: authErrorMessage(error, "resend") });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function continueWithGoogle() {
@@ -273,14 +286,14 @@ export function AuthPage({
     if (!supabase || !callbackUrl) {
       setFeedback({
         kind: "error",
-        text: "Google sign-in is unavailable until Supabase and the app callback URL are configured.",
+        text: "Google sign-in is currently unavailable. Please try again later.",
       });
       return;
     }
     if (googleCapability === false) {
       setFeedback({
         kind: "error",
-        text: "Google sign-in is not enabled in this Supabase project. Use email and password, or ask the project administrator to configure it.",
+        text: "Google sign-in is unavailable. Use email and password to continue.",
       });
       return;
     }
@@ -298,7 +311,6 @@ export function AuthPage({
         });
         setFeedback({
           kind: "error",
-          title: "Google sign-in could not start",
           text: "Morrow could not start Google sign-in. Try again, or use email and password.",
         });
         setBusy(false);
@@ -309,7 +321,6 @@ export function AuthPage({
       console.warn("[auth] Google sign-in request failed before a response");
       setFeedback({
         kind: "error",
-        title: "Google sign-in could not start",
         text: "Morrow could not start Google sign-in. Try again, or use email and password.",
       });
       setBusy(false);
@@ -330,31 +341,35 @@ export function AuthPage({
     feedback ??
     (mode === "sign-in" && authFragmentError
       ? { kind: "error" as const, text: authFragmentError }
-      : null);
+      : isReset && !recoveryAvailable
+        ? { kind: "error" as const, text: "We couldn’t authorize this password reset. Open your reset link in the browser where you requested it, or request a new link." }
+        : null);
 
   const PageContainer = authMode ? "div" : "main";
 
+  if (isReset && resetComplete) {
+    return (
+      <main className="min-h-dvh bg-card text-foreground">
+        <AuthFormFrame>
+          <section className="w-full" aria-labelledby="auth-title">
+            <AuthFormHeading title="Password updated" headingRef={completionHeading} />
+            <Button onClick={() => { router.push(next); router.refresh(); }} className="min-h-11 w-full font-semibold">
+              Continue to Morrow
+            </Button>
+          </section>
+        </AuthFormFrame>
+      </main>
+    );
+  }
+
   return (
-    <PageContainer className={authMode ? "mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-8 sm:px-10 lg:min-h-[calc(100dvh-40px)] lg:px-0" : "min-h-dvh bg-card text-foreground"}>
-      <div className={authMode ? "w-full" : "mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-6 py-8 sm:px-10 lg:min-h-[calc(100dvh-40px)] lg:px-0"}>
-        <Link href="/" className="w-fit" aria-label="Morrow home">
-          <MorrowLogo />
-        </Link>
+    <PageContainer className={authMode ? "w-full" : "min-h-dvh bg-card text-foreground"}>
+      <AuthFormFrame>
         <section
           className="w-full"
           aria-labelledby="auth-title"
         >
-          <header className="mb-6 space-y-2">
-            <h1
-              id="auth-title"
-              className="font-heading text-3xl font-semibold leading-tight sm:text-4xl"
-            >
-              {title}
-            </h1>
-            <p className="text-sm leading-6 text-foreground/80">
-              {mode === "sign-in" ? "Make room for your next idea." : mode === "sign-up" ? "A little space for your next good idea." : mode === "forgot" ? "Enter your email and we’ll send you a reset link." : "Choose a new password for your account."}
-            </p>
-          </header>
+          <AuthFormHeading title={title} description={mode === "sign-in" ? "Make room for your next idea." : mode === "sign-up" ? "A little space for your next good idea." : mode === "forgot" ? "Enter your email and we’ll send you a reset link." : "Choose a new password for your account."} />
 
           {!configured && (
             <p
@@ -364,16 +379,6 @@ export function AuthPage({
               Authentication is currently unavailable. Please try again later.
             </p>
           )}
-          {isReset && !recoveryAvailable && (
-            <p
-              className="mb-5 rounded-xl border border-border bg-muted px-4 py-3 text-sm text-muted-foreground"
-              role="status"
-            >
-              This page only accepts a valid recovery link. Request a new link
-              if yours expired.
-            </p>
-          )}
-
           <form noValidate className="flex flex-col gap-4" onSubmit={handleSubmit(submit)}>
             {mode !== "reset" && (
               <Field className="gap-2" data-invalid={fieldErrors.email ? true : undefined}>
@@ -412,10 +417,21 @@ export function AuthPage({
                     required
                     placeholder={mode === "sign-in" ? "Enter your password" : isReset ? "Create a new password" : "Create a password"}
                     aria-invalid={fieldErrors.password ? true : undefined}
-                    aria-describedby={fieldErrors.password ? "auth-password-error" : undefined}
+                    aria-describedby={
+                      [
+                        mode === "sign-up" || isReset
+                          ? "auth-password-requirements"
+                          : null,
+                        fieldErrors.password ? "auth-password-error" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
                     {...register("password", {
                       required: "Enter your password.",
-                      deps: mode === "sign-up" || isReset ? "confirmPassword" : undefined,
+                      ...(mode === "sign-up" || isReset
+                        ? { validate: validateNewPassword }
+                        : {}),
                     })}
                     className="min-h-11 pr-12"
                   />
@@ -431,6 +447,14 @@ export function AuthPage({
                     {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
                   </Button>
                 </span>
+                {(mode === "sign-up" || isReset) && (
+                  <>
+                    <PasswordRequirements
+                      id="auth-password-requirements"
+                      password={passwordValue}
+                    />
+                  </>
+                )}
                 {fieldErrors.password && <FieldError id="auth-password-error">{fieldErrors.password.message}</FieldError>}
               </Field>
             )}
@@ -460,22 +484,10 @@ export function AuthPage({
                 className="w-full"
                 variant="inline"
                 tone={visibleFeedback.kind === "error" ? "danger" : "success"}
-                title={visibleFeedback.text === "Email or password is incorrect. Check your details and try again." ? undefined : visibleFeedback.title ?? (
-                  visibleFeedback.kind === "error"
-                    ? "We couldn’t complete that request"
-                    : "Request received"
-                )}
+                title={visibleFeedback.title}
               >
                 {visibleFeedback.text}
               </Alert>
-            )}
-            {isReset && feedback?.kind === "success" && (
-              <Link
-                href={next}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-secondary px-4 text-sm font-medium"
-              >
-                Continue to Morrow
-              </Link>
             )}
             <Button
               type="submit"
@@ -524,8 +536,7 @@ export function AuthPage({
               </Button>
               {configured && googleCapability === false && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Google is disabled for this Supabase project. Email and
-                  password sign-in remain available.
+                  Google sign-in is unavailable. Use email and password to continue.
                 </p>
               )}
             </>
@@ -568,7 +579,7 @@ export function AuthPage({
             )}
           </nav>
         </section>
-      </div>
+      </AuthFormFrame>
     </PageContainer>
   );
 }

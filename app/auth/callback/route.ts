@@ -64,7 +64,10 @@ export async function GET(request: NextRequest) {
     response.cookies.set(RECOVERY_COOKIE, user.id, {
       httpOnly: true,
       secure: new URL(request.url).protocol === "https:",
-      sameSite: "strict",
+      // The email verification redirect starts cross-site. Strict would withhold
+      // this marker on the immediate reset-page request; the update POST still
+      // requires the configured Origin and a matching server-verified user.
+      sameSite: "lax",
       path: "/",
       maxAge: 10 * 60,
     })
