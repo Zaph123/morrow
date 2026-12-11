@@ -22,6 +22,9 @@ export default function SignUpPage({ searchParams }: SignUpPageProps) {
 async function SignUpContent({ searchParams }: SignUpPageProps) {
   await connection()
   const params = await searchParams
+  if (process.env.NODE_ENV !== "production" && params.reviewDelay === "1") {
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
   const next = safeReturnPath(typeof params.next === "string" ? params.next : null)
   const configured = !!getSupabasePublicConfig()
   const googleCapability = configured ? await getGoogleProviderCapability() : null

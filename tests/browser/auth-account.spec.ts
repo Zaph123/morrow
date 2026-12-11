@@ -55,8 +55,12 @@ test("auth custom validation focuses fields, corrects errors, and keeps values a
 
   for (const [index, viewport] of [{ width: 1280, height: 900 }, { width: 390, height: 844 }].entries()) {
     await page.setViewportSize(viewport)
+    await page.goto("/sign-in", { waitUntil: "domcontentloaded" })
+    await expect(page.getByRole("heading", { name: "Sign in to Morrow." })).toBeVisible()
+    await expect(page.locator("#auth-password-requirements")).toHaveCount(0)
+
     await page.goto("/sign-up", { waitUntil: "domcontentloaded" })
-    await page.waitForLoadState("networkidle")
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible()
     const email = page.getByLabel("Email")
     const password = page.getByLabel("Password", { exact: true })
     const confirmation = page.getByLabel("Confirm password")
@@ -96,6 +100,172 @@ test("auth custom validation focuses fields, corrects errors, and keeps values a
     await expect(confirmation).toHaveValue("fixture-password")
     expect(signupCalls).toBe(index + 1)
   }
+})
+
+test("new-password guidance matches the six-character project policy on auth and account forms", async ({ page }) => {
+  await page.route("**/auth/v1/**", route => route.abort())
+
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto("/sign-up", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    const signupPassword = page.getByLabel("Password", { exact: true })
+    const signupRequirements = page.locator("#auth-password-requirements")
+    await expect(signupRequirements).toContainText("At least 6 characters")
+    await expect(signupRequirements.locator("li")).toHaveAttribute("data-satisfied", "false")
+    await expect(signupPassword).toHaveAttribute("aria-describedby", /auth-password-requirements/)
+    await expect(signupRequirements).not.toContainText(/uppercase|lowercase|number|symbol|leaked/i)
+
+    await signupPassword.fill("x".repeat(5))
+    await signupPassword.blur()
+    await expect(page.getByText("Use at least 6 characters.", { exact: true })).toBeVisible()
+    await expect(signupRequirements.locator("li")).toHaveAttribute("data-satisfied", "false")
+    await signupPassword.fill("x".repeat(6))
+    await expect(page.getByText("Use at least 6 characters.", { exact: true })).toBeHidden()
+    await expect(signupRequirements.locator("li")).toHaveAttribute("data-satisfied", "true")
+
+    await page.goto("/auth-preview?form=reset-password", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    await expect(page.getByRole("heading", { name: "Choose a new password." })).toBeVisible()
+    const resetPassword = page.getByLabel("New password", { exact: true })
+    await page.getByRole("button", { name: "Show password" }).click()
+    await expect(resetPassword).toHaveAttribute("type", "text")
+    await page.getByRole("button", { name: "Hide password" }).click()
+    await expect(resetPassword).toHaveAttribute("type", "password")
+    const resetRequirements = page.locator("#auth-password-requirements")
+    const resetConfirmation = page.getByLabel("Confirm new password")
+    await expect(resetRequirements).toBeVisible()
+    await expect(resetRequirements.locator("li")).toHaveAttribute("data-satisfied", "false")
+    await expect(resetConfirmation).not.toHaveAttribute("aria-invalid", "true")
+    await resetPassword.fill("x".repeat(5))
+    await resetPassword.blur()
+    await expect(page.getByText("Use at least 6 characters.", { exact: true })).toBeVisible()
+    await expect(page.locator("#auth-confirm-error")).toHaveCount(0)
+    await resetPassword.fill("x".repeat(6))
+    await expect(page.getByText("Use at least 6 characters.", { exact: true })).toBeHidden()
+    await expect(resetRequirements.locator("li")).toHaveAttribute("data-satisfied", "true")
+    await resetConfirmation.fill("different")
+    await resetConfirmation.blur()
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeVisible()
+    await resetPassword.fill("another-valid-password")
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeVisible()
+    await resetConfirmation.fill("another-valid-password")
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeHidden()
+    await expect(page.getByRole("button", { name: "Reset password" })).toBeEnabled()
+
+    await page.goto("/auth-preview", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    await expect(page.getByRole("heading", { name: "Review account" })).toBeVisible()
+    await page.getByRole("button", { name: "Set or change password" }).click()
+    const accountPassword = page.getByLabel("New password", { exact: true })
+    const accountConfirmation = page.getByLabel("Confirm password")
+    const accountRequirements = page.locator("#account-password-requirements")
+    await expect(accountRequirements.locator("li")).toHaveAttribute("data-satisfied", "false")
+    await expect(accountConfirmation).not.toHaveAttribute("aria-invalid", "true")
+    await expect(page.getByText("Confirm your password.", { exact: true })).toHaveCount(0)
+    await accountPassword.fill("x".repeat(3))
+    await accountPassword.blur()
+    await expect(page.getByText("Use at least 6 characters.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Confirm your password.", { exact: true })).toHaveCount(0)
+    await accountPassword.fill("x".repeat(6))
+    await expect(page.getByText("Use at least 6 characters.", { exact: true })).toBeHidden()
+    await expect(accountRequirements.locator("li")).toHaveAttribute("data-satisfied", "true")
+    await accountConfirmation.fill("different")
+    await accountConfirmation.blur()
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeVisible()
+    await accountPassword.fill("another-valid-password")
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeVisible()
+    await accountConfirmation.fill("another-valid-password")
+    await expect(page.getByText("Passwords do not match.", { exact: true })).toBeHidden()
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", viewport.width)
+  }
+})
+
+test("signed-out You offers concise account entry and keeps safe return routes", async ({ page }) => {
+  await page.route("**/auth/v1/**", route => route.abort())
+  for (const [index, viewport] of [{ width: 1280, height: 900 }, { width: 390, height: 844 }].entries()) {
+    await page.setViewportSize(viewport)
+    await page.goto("/settings", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    await expect(page.getByRole("heading", { name: "You", exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible()
+    await expect(page.getByText("Manage your account and sign-in options.", { exact: true })).toBeVisible()
+    await expect(page.getByText(/Existing ideas and drafts are stored in this browser/i)).toHaveCount(0)
+    await expect(page.getByText("Device-local workspace", { exact: true })).toHaveCount(0)
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fsettings")
+    await expect(page.getByRole("link", { name: "Create account", exact: true })).toHaveAttribute("href", "/sign-up?next=%2Fsettings")
+    await page.keyboard.press("Tab")
+    const signIn = page.getByRole("link", { name: "Sign in", exact: true })
+    await signIn.focus()
+    await expect(signIn).toBeFocused()
+    await expect(signIn).toHaveCSS("outline-style", "none")
+    await expect(signIn).toHaveCSS("--tw-ring-offset-width", "2px")
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", viewport.width)
+    await page.screenshot({ path: path.join(evidenceDir, `you-signed-out-${index ? "mobile" : "desktop"}.png`), fullPage: false, animations: "disabled", timeout: 60_000 })
+  }
+  await page.getByRole("link", { name: "Sign in", exact: true }).press("Enter")
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fsettings$/)
+})
+
+test("auth visual panel stays fixed while the form resolves from Suspense", async ({ page }) => {
+  const hydrationErrors: string[] = []
+  page.on("console", message => {
+    if (message.type() === "error" && /hydration|didn.t match/i.test(message.text())) {
+      hydrationErrors.push(message.text())
+    }
+  })
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize(viewport)
+    await page.goto("/sign-up?reviewDelay=1", { waitUntil: "commit" })
+    const panel = page.locator(".auth-visual-panel")
+    await expect(page.getByRole("status").filter({ hasText: "Loading account form" })).toBeVisible()
+    await expect(panel).toHaveCount(1)
+    const initial = await panel.evaluate(element => ({
+      box: (() => {
+        const { x, y, width, height } = element.getBoundingClientRect()
+        return { x, y, width, height }
+      })(),
+      paths: Array.from(element.querySelectorAll("path"), path => path.getAttribute("d")),
+      gradients: Array.from(element.querySelectorAll("linearGradient"), gradient => gradient.id),
+    }))
+    await page.screenshot({ path: path.join(evidenceDir, `auth-panel-${viewport.width}-loading.png`), fullPage: true, animations: "disabled", timeout: 60_000 })
+
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible()
+    await expect(panel).toHaveCount(1)
+    const resolved = await panel.evaluate(element => ({
+      box: (() => {
+        const { x, y, width, height } = element.getBoundingClientRect()
+        return { x, y, width, height }
+      })(),
+      paths: Array.from(element.querySelectorAll("path"), path => path.getAttribute("d")),
+      gradients: Array.from(element.querySelectorAll("linearGradient"), gradient => gradient.id),
+    }))
+    expect(resolved).toEqual(initial)
+    await expect(panel.locator(".auth-visual-warp")).toHaveCount(0)
+    await page.screenshot({ path: path.join(evidenceDir, `auth-panel-${viewport.width}-resolved.png`), fullPage: true, animations: "disabled", timeout: 60_000 })
+  }
+  expect(hydrationErrors).toEqual([])
+})
+
+test("auth keeps the authored visual panel when WebGL is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    const withoutWebGL = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+      if (typeof type === "string" && /^webgl/i.test(type)) return null
+      return Reflect.apply(original, this, [type, ...args])
+    }
+    HTMLCanvasElement.prototype.getContext = withoutWebGL as typeof original
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/sign-up", { waitUntil: "domcontentloaded" })
+  await page.waitForLoadState("networkidle")
+  const panel = page.locator(".auth-visual-panel")
+  await expect(panel.locator(".auth-visual-art")).toBeVisible()
+  await expect(panel.locator(".auth-visual-art path")).toHaveCount(5)
+  await expect(panel.locator(".auth-visual-warp, canvas")).toHaveCount(0)
+  await page.screenshot({ path: path.join(evidenceDir, "auth-static-fallback-no-webgl.png"), fullPage: true, animations: "disabled", timeout: 60_000 })
 })
 
 test("You account preserves all device-local storage and explains its visibility policy", async ({ page }) => {
@@ -183,7 +353,7 @@ test("You account dialogs use inline validation and retain values on desktop and
     await expect(page.getByText("Passwords do not match.", { exact: true })).toBeHidden()
     await confirmation.press("Enter")
     await expect(page.getByRole("alert")).toBeVisible()
-    await expect(page.getByText("Morrow could not update this account. Your current account details remain in place.", { exact: true })).toBeVisible()
+    await expect(page.getByText("We couldn’t update your account. Your current details remain in place. Please try again.", { exact: true })).toBeVisible()
     await expect(password).toHaveValue("fixture-password")
     await expect(confirmation).toHaveValue("fixture-password")
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", viewport.width)
@@ -196,6 +366,42 @@ test("You account dialogs use inline validation and retain values on desktop and
       await page.screenshot({ path: path.join(evidenceDir, "account-sign-out-dialog-mobile.png"), fullPage: false, animations: "disabled", timeout: 60_000 })
       await page.getByRole("button", { name: "Cancel" }).click()
     }
+  }
+})
+
+test("sign-out confirms only when a mounted editor has unsaved work and preserves local data", async ({ page }) => {
+  await page.route("**/auth/v1/**", route => route.abort())
+  for (const [index, viewport] of [{ width: 1280, height: 900 }, { width: 390, height: 844 }].entries()) {
+    await page.setViewportSize(viewport)
+    await page.goto("/auth-preview?unsaved=1", { waitUntil: "domcontentloaded" })
+    await page.waitForLoadState("networkidle")
+    await page.evaluate(() => {
+      localStorage.setItem("morrow:ideas", '[{"id":"fixture-idea","text":"Keep me"}]')
+      localStorage.setItem("morrow:content", '[{"id":"fixture-draft","body":"Keep this draft"}]')
+      localStorage.setItem("morrow.workspace.v1", '{"version":1,"ideas":[],"content":[]}')
+    })
+    const signOut = page.locator("button").filter({ hasText: /^Sign out$/ }).last()
+    await expect(signOut).toHaveCount(1)
+    if (index === 0) await signOut.evaluate(button => {
+      button.style.display = "inline-flex"
+      if (button.parentElement) button.parentElement.style.display = "block"
+    })
+    await signOut.click()
+    await expect(page.getByRole("dialog", { name: "Sign out of Morrow?" })).toBeVisible()
+    await page.screenshot({ path: path.join(evidenceDir, `account-sign-out-${index ? "mobile" : "desktop"}.png`), fullPage: false, animations: "disabled", timeout: 60_000 })
+    await page.getByRole("button", { name: "Sign out", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "Unsaved changes" })).toBeVisible()
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await expect(page.getByRole("dialog", { name: "Unsaved changes" })).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => [
+      localStorage.getItem("morrow:ideas"),
+      localStorage.getItem("morrow:content"),
+      localStorage.getItem("morrow.workspace.v1"),
+    ])).toEqual([
+      '[{"id":"fixture-idea","text":"Keep me"}]',
+      '[{"id":"fixture-draft","body":"Keep this draft"}]',
+      '{"version":1,"ideas":[],"content":[]}',
+    ])
   }
 })
 
@@ -222,7 +428,7 @@ test("confirmed signup feedback is announced as success, not an error", async ({
 test("Google link failure does not blame disabled provider settings", async ({ page }) => {
   await page.goto("/settings?auth=google-link-failed")
 
-  const alert = page.getByRole("alert")
+  const alert = page.locator('[role="alert"][data-variant="inline"]')
   await expect(alert).toContainText("Google is enabled, but Morrow could not start linking this account.")
   await expect(alert).toContainText("Your account and device-local work are unchanged.")
 })

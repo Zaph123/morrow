@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useSyncExternalStore, type ComponentProps, type ReactNode } from "react"
+import { useCallback, useRef, useSyncExternalStore, type ComponentProps, type ReactNode } from "react"
 
 import { BottomSheet } from "@/components/arc/bottom-sheet/bottom-sheet"
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog"
@@ -53,6 +53,19 @@ export function ResponsiveDialogDrawer({
 }: ResponsiveDialogDrawerProps) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY, true)
   const isShortViewport = useMediaQuery(SHORT_VIEWPORT_QUERY, false)
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const rememberFocus = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && !active.closest('[role="dialog"]')) {
+      returnFocus.current = active
+    }
+  }
+  const restoreFocus = (event: Event) => {
+    if (returnFocus.current?.isConnected) {
+      event.preventDefault()
+      returnFocus.current.focus({ preventScroll: true })
+    }
+  }
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && !dismissLocked) onRequestClose()
@@ -84,6 +97,8 @@ export function ResponsiveDialogDrawer({
           className={dialogClassName}
           onPointerDownOutside={handlePointerDownOutside}
           onEscapeKeyDown={handleEscapeKeyDown}
+          onOpenAutoFocus={rememberFocus}
+          onCloseAutoFocus={restoreFocus}
         >
           {children}
         </DialogContent>
@@ -100,6 +115,8 @@ export function ResponsiveDialogDrawer({
         return onRequestClose()
       }}
       onPointerDownOutside={handlePointerDownOutside}
+      onOpenAutoFocus={rememberFocus}
+      onCloseAutoFocus={restoreFocus}
       title={title}
       description={description}
       detents={[0.52, 0.92]}

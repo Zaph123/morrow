@@ -8,7 +8,7 @@ alwaysApply: false
 
 ## Morrow precedence
 
-For inline feedback, use the Morrow `Alert` inline variant with semantic danger, success, warning, or info tones. Keep the surface flat, text readable, and a meaningful icon or label alongside color; short messages may omit a title. Do not apply feedback colors to ordinary cards, dialogs, or quiet save status. Green success is distinct from the lime primary action.
+For feedback and auth-header rhythm, follow the authoritative conventions in `DESIGN.md`. Use the Morrow `Alert` inline variant for persistent instructions and form errors; titles are optional, without automatic generic headings. Brief completed-action confirmations use the existing toast stack, emitted from actual success with its shared lifetime and hover/focus pause. Do not apply feedback colors to ordinary cards, dialogs, or quiet save status. Green success is distinct from the lime primary action.
 
 The project instructions, root `DESIGN.md`, and `docs/handoff/2026-11-24/current/UIARC-INTEGRATION.txt` override conflicting stock guidance below. For Stitch-derived UI, read `.agents/rules/stitch-to-morrow.md` before implementing or reviewing. shadcn/Base UI remains the baseline; reuse fitting approved components. Introduce Arc only after the repository's component review. Use Morrow's light neutral/lime tokens, DM Sans, specified weights, radii, and route-appropriate widths. Do not import stock foundation CSS globally until its selectors and overlapping variables have an inspected Morrow theme bridge. Preserve existing visible keyboard focus; foundation import is not a prerequisite for focus styling. Centralized Arc adaptation is permitted where a wrapper/theme cannot reach the necessary style. Retain dependency, accessibility, state, and reduced-motion checks. This amendment does not authorize visual conversion or new components outside an approved phase.
 
@@ -40,7 +40,7 @@ When building or polishing UI, follow the Arc skill at `.claude/skills/arc/` (st
 - Hand-made focus rings or any ring on pointer focus. Keyboard focus uses Arc's `:focus-visible` from `foundation.css`.
 - Raw hex, Tailwind color classes, weights above 500, or arbitrary font sizes on Arc surfaces.
 - Decorative gradients, glows, colored shadows in components; icons in rounded tiles; nested decorative cards.
-- A toast as the only confirmation of a foreground action.
+- A toast as the only place for errors, retry instructions, or confirmation instructions requiring another action. Brief completed-action confirmations may use a toast as specified in `DESIGN.md`.
 - Motion that loops without meaning or replays on every scroll.
 
 Before finishing UI work, run `.claude/skills/arc/checklist.md` and fix until it passes.

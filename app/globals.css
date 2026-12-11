@@ -79,6 +79,8 @@ body:has(.home-actions) {
   --muted-foreground: #5e636e;
   --accent: #ececef;
   --accent-foreground: #121316;
+  --selection-background: #e3f59b;
+  --selection-foreground: var(--foreground);
   --destructive: #ba1a1a;
   --feedback-success: #426b35;
   --feedback-warning: #8a5900;
@@ -164,8 +166,15 @@ body:has(.home-actions) {
   }
 
   ::selection {
-    color: var(--accent-foreground);
-    background: var(--accent);
+    color: var(--selection-foreground);
+    background: var(--selection-background);
+  }
+}
+
+@media (forced-colors: active) {
+  ::selection {
+    color: HighlightText;
+    background: Highlight;
   }
 }
 
