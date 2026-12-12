@@ -432,3 +432,60 @@ test("Google link failure does not blame disabled provider settings", async ({ p
   await expect(alert).toContainText("Google is enabled, but Morrow could not start linking this account.")
   await expect(alert).toContainText("Your account and device-local work are unchanged.")
 })
+
+test("email-change pending instructions persist and verified completion toasts once", async ({ page }) => {
+  const localSnapshots = {
+    ideas: '[{"id":"local-idea","text":"Keep this idea"}]',
+    content: '[{"id":"local-draft","body":"Keep this draft"}]',
+    workspace: '{"version":1,"ideas":[],"content":[]}',
+  }
+  for (const [index, viewport] of [{ width: 1280, height: 900 }, { width: 390, height: 844 }].entries()) {
+    await page.setViewportSize(viewport)
+    let consumeCalls = 0
+    let releaseConsume: (() => void) | undefined
+    const consumeGate = new Promise<void>(resolve => { releaseConsume = resolve })
+    await page.route("**/auth/email-change/consume", async route => {
+      consumeCalls++
+      await consumeGate
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, userId: "review-fixture", email: "updated@example.test" }),
+      })
+    })
+    await page.goto("/auth-preview?pending=1", { waitUntil: "domcontentloaded" })
+    await page.evaluate(values => {
+      localStorage.setItem("morrow:ideas", values.ideas)
+      localStorage.setItem("morrow:content", values.content)
+      localStorage.setItem("morrow.workspace.v1", values.workspace)
+    }, localSnapshots)
+    await expect(page.getByRole("status").filter({ hasText: "Check both inboxes to confirm your new email." })).toBeVisible()
+
+    await page.goto("/auth-preview?pending=1&emailStage=other", { waitUntil: "domcontentloaded" })
+    await expect(page.getByRole("status").filter({ hasText: "Confirm the link in your other inbox to finish." })).toBeVisible()
+    await expect(page).toHaveURL(/\/auth-preview\?pending=1$/)
+    // This preview flag supplies the server-verified pending state for the fixture.
+    await page.goto("/auth-preview?pending=1", { waitUntil: "domcontentloaded" })
+    await expect(page.getByRole("status").filter({ hasText: "Confirm the link in your other inbox to finish." })).toBeVisible()
+
+    const event = `00000000-0000-4000-8000-00000000000${index}`
+    await page.goto(`/auth-preview?email=${encodeURIComponent("before@example.test")}&emailUpdatedEvent=${event}`, { waitUntil: "domcontentloaded" })
+    await expect(page.getByText("before@example.test", { exact: true })).toBeVisible()
+    await expect.poll(() => consumeCalls).toBe(1)
+    const navigationCount = await page.evaluate(() => performance.getEntriesByType("navigation").length)
+    releaseConsume?.()
+    releaseConsume = undefined
+    await expect(page.getByText("Email updated", { exact: true })).toHaveCount(1)
+    await expect(page).toHaveURL(/\/auth-preview$/)
+    await expect(page.getByText("updated@example.test", { exact: true })).toBeVisible()
+    expect(consumeCalls).toBe(1)
+    expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(navigationCount)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(page.getByText("Email updated", { exact: true })).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => ({
+      ideas: localStorage.getItem("morrow:ideas"),
+      content: localStorage.getItem("morrow:content"),
+      workspace: localStorage.getItem("morrow.workspace.v1"),
+    }))).toEqual(localSnapshots)
+  }
+})

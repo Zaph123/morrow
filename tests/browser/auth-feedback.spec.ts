@@ -5,11 +5,61 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, expect, type Page } from "@playwright/test";
 import { authErrorMessage } from "../../lib/auth/feedback";
+import {
+  EMAIL_CHANGE_INTERMEDIATE_MESSAGE,
+  emailChangeErrorMessage,
+  isVerifiedEmailChangeCompletion,
+  isVerifiedEmailChangeIntermediate,
+} from "../../lib/auth/email-change-flow";
 
 const evidence = process.env.MORROW_AUTH_ARTIFACT_DIR ?? path.join(os.tmpdir(), "morrow-auth-feedback-review");
 test.beforeAll(async () => { await fs.mkdir(evidence, { recursive: true }); });
 test.setTimeout(180_000);
 test.use({ navigationTimeout: 120_000, trace: "off" });
+
+test("secure email-change protocol distinguishes either first confirmation from verified completion", async () => {
+  const pendingUser = { id: "user-1", email: "old@example.test", new_email: "new@example.test" };
+  for (const firstInbox of ["current", "new"] as const) {
+    expect(isVerifiedEmailChangeIntermediate({
+      flow: "email-change",
+      message: EMAIL_CHANGE_INTERMEDIATE_MESSAGE,
+      user: pendingUser,
+    }), `first confirmation in ${firstInbox} inbox`).toBe(true);
+  }
+
+  expect(isVerifiedEmailChangeCompletion({
+    flow: "email-change",
+    type: "email_change",
+    credentialExchanged: true,
+    beforeUser: pendingUser,
+    user: { id: "user-1", email: "new@example.test", new_email: null },
+  })).toBe(true);
+  expect(isVerifiedEmailChangeCompletion({
+    flow: "email-change",
+    type: "email_change",
+    credentialExchanged: true,
+    beforeUser: { id: "other-user", email: "other@example.test" },
+    user: { id: "user-1", email: "new@example.test" },
+  })).toBe(false);
+  expect(isVerifiedEmailChangeCompletion({
+    flow: "email-change",
+    type: "email_change",
+    credentialExchanged: true,
+    beforeUser: pendingUser,
+    user: pendingUser,
+  })).toBe(false);
+  expect(isVerifiedEmailChangeIntermediate({
+    flow: "email-change",
+    message: EMAIL_CHANGE_INTERMEDIATE_MESSAGE,
+    user: { id: "user-1", email: "old@example.test" },
+  })).toBe(false);
+  expect(emailChangeErrorMessage("otp_expired")).toBe(
+    "That confirmation link can’t be used. Request a new email change from Account settings.",
+  );
+  expect(emailChangeErrorMessage(null)).toBe(
+    "We couldn’t complete this email change. Check Account settings and try again.",
+  );
+});
 
 async function readyForm(page: Page) {
   const form = await page.getByRole("dialog").count() ? page.getByRole("dialog").locator("form") : page.locator("form").first();
@@ -337,6 +387,51 @@ async function seedMockSession(page: Page) {
   await page.evaluate(({ name, value }) => { document.cookie = `${name}=${value}; path=/; SameSite=Lax`; }, { name: `sb-${url.hostname.split(".")[0]}-auth-token`, value });
   return user;
 }
+
+test("email-change request closes its dialog, toasts once, and keeps pending instructions", async ({ page }) => {
+  const localSnapshots = {
+    ideas: '[{"id":"local-idea","text":"Keep this idea"}]',
+    content: '[{"id":"local-draft","body":"Keep this draft"}]',
+    workspace: '{"version":1,"ideas":[],"content":[]}',
+  };
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/auth-preview", { waitUntil: "domcontentloaded" });
+    await page.waitForLoadState("networkidle");
+    const open = page.getByRole("button", { name: "Change email" });
+    await expect.poll(() => open.evaluate(element =>
+      Object.entries(element).some(([key, value]) => key.startsWith("__reactProps") && typeof value.onClick === "function")
+    ), { timeout: 60_000 }).toBe(true);
+    const user = await seedMockSession(page);
+    let requests = 0;
+    await page.route("**/auth/v1/**", route => {
+      if (route.request().method() === "PUT") {
+        requests++;
+        return route.fulfill({ status: 200, json: { ...user, new_email: "next@example.test" } });
+      }
+      return route.fulfill({ status: 200, json: user });
+    });
+    await page.evaluate(values => {
+      localStorage.setItem("morrow:ideas", values.ideas);
+      localStorage.setItem("morrow:content", values.content);
+      localStorage.setItem("morrow.workspace.v1", values.workspace);
+    }, localSnapshots);
+    await open.click();
+    await page.getByLabel("New email").fill("next@example.test");
+    await page.getByRole("button", { name: "Update email" }).click();
+    const notifications = page.getByRole("region", { name: "Notifications (Alt+T)" });
+    await expect(notifications.getByText("Email change requested", { exact: true })).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(open).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: "Check both inboxes to confirm your new email." })).toBeVisible();
+    expect(requests).toBe(1);
+    await expect.poll(() => page.evaluate(() => ({
+      ideas: localStorage.getItem("morrow:ideas"),
+      content: localStorage.getItem("morrow:content"),
+      workspace: localStorage.getItem("morrow.workspace.v1"),
+    }))).toEqual(localSnapshots);
+  }
+});
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test.describe(`toast ${reducedMotion}`, () => {

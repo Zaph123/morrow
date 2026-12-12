@@ -25,7 +25,10 @@ async function AuthReviewAccountPreviewContent({
   return (
     <ToastStackProvider>
       <YouAccount
-        user={{ id: "review-fixture", email: "review@example.com", displayName: "Review account", identities: [] }}
+        user={{ id: "review-fixture", email: typeof params.email === "string" ? params.email : "review@example.com", pendingEmailChange: params.pending === "1", displayName: "Review account", identities: [] }}
+        emailChangeStage={params.emailStage === "other" ? "other-inbox" : null}
+        emailUpdatedEvent={typeof params.emailUpdatedEvent === "string" ? params.emailUpdatedEvent : null}
+        emailChangeCleanUrl={params.pending === "1" ? "/auth-preview?pending=1" : "/auth-preview"}
         emailCallbackUrl="http://localhost:3000/auth/callback?flow=email-change"
         googleCapability={null}
       />

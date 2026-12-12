@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { ResponsiveDialogDrawer } from "@/components/ui/responsive-dialog-drawer";
@@ -20,10 +20,31 @@ import type { ProviderCapability } from "@/lib/supabase/provider-capabilities";
 
 const DEVICE_NOTICE =
   "Existing ideas and drafts are stored in this browser and remain available when you sign out or switch accounts.";
+const EMAIL_STAGE_EVENT = "morrow-email-change-stage";
+
+function readEmailChangeStage(key: string) {
+  try {
+    const value = window.sessionStorage.getItem(key);
+    return value === "other-inbox" || value === "both-inboxes" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeEmailChangeStage(key: string, value: "both-inboxes" | "other-inbox" | null) {
+  try {
+    if (value) window.sessionStorage.setItem(key, value);
+    else window.sessionStorage.removeItem(key);
+    window.dispatchEvent(new Event(EMAIL_STAGE_EVENT));
+  } catch {
+    // Browser storage may be unavailable; the verified server state remains authoritative.
+  }
+}
 
 type UserView = {
   id: string;
   email: string;
+  pendingEmailChange: boolean;
   displayName?: string | null;
   identities: string[];
 };
@@ -46,14 +67,21 @@ export function YouAccount({
   pageNotice,
   emailCallbackUrl,
   googleCapability,
+  emailChangeStage,
+  emailUpdatedEvent,
+  emailChangeCleanUrl,
 }: {
   user: UserView;
   pageNotice?: AccountNotice;
   emailCallbackUrl: string | null;
   googleCapability: ProviderCapability;
+  emailChangeStage?: "other-inbox" | null;
+  emailUpdatedEvent?: string | null;
+  emailChangeCleanUrl?: string;
 }) {
   const router = useRouter();
   const { toast } = useToastStack();
+  const handledEmailUpdated = useRef(false);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const {
@@ -79,9 +107,84 @@ export function YouAccount({
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(pageNotice ?? null);
+  const [localPendingRequest, setLocalPendingRequest] = useState(false);
+  const [verifiedEmail, setVerifiedEmail] = useState<{ id: string; email: string } | null>(null);
+  const accountEmail = verifiedEmail?.id === user.id ? verifiedEmail.email : user.email;
   const connected = user.identities.includes("google");
   const displayName = user.displayName?.trim() || user.email;
   const accountMark = displayName.charAt(0).toLocaleUpperCase() || "?";
+  const pendingStageKey = `morrow:auth:email-change:${user.id}`;
+  const subscribeEmailStage = useCallback((listener: () => void) => {
+    window.addEventListener("storage", listener);
+    window.addEventListener(EMAIL_STAGE_EVENT, listener);
+    return () => {
+      window.removeEventListener("storage", listener);
+      window.removeEventListener(EMAIL_STAGE_EVENT, listener);
+    };
+  }, []);
+  const storedEmailStage = useSyncExternalStore(
+    subscribeEmailStage,
+    () => readEmailChangeStage(pendingStageKey),
+    () => null,
+  );
+  const pendingEmailChange = user.pendingEmailChange || localPendingRequest;
+  const pendingEmailStage = emailChangeStage === "other-inbox"
+    ? "other-inbox"
+    : storedEmailStage ?? "both-inboxes";
+
+  useEffect(() => {
+    if (!user.pendingEmailChange) {
+      writeEmailChangeStage(pendingStageKey, null);
+      return;
+    }
+
+    if (emailChangeStage === "other-inbox") writeEmailChangeStage(pendingStageKey, "other-inbox");
+
+    if (emailChangeStage) router.replace(emailChangeCleanUrl ?? window.location.pathname, { scroll: false });
+  }, [emailChangeCleanUrl, emailChangeStage, pendingStageKey, router, storedEmailStage, user.pendingEmailChange]);
+
+  useEffect(() => {
+    if (!emailUpdatedEvent || handledEmailUpdated.current) return;
+    handledEmailUpdated.current = true;
+    void (async () => {
+      try {
+        const response = await fetch("/auth/email-change/consume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event: emailUpdatedEvent }),
+          cache: "no-store",
+        });
+        const result = await response.json() as { ok?: boolean; userId?: string; email?: string };
+        if (!response.ok || !result.ok || result.userId !== user.id || !result.email) {
+          throw new Error("Could not verify the updated account email");
+        }
+
+        // The endpoint returns this only after checking the cookie-backed user
+        // with Supabase. Keep it visible while the refreshed Server Component
+        // tree catches up; this is verified state, not an optimistic form value.
+        setVerifiedEmail({ id: result.userId, email: result.email });
+        const cleanUrl = emailChangeCleanUrl ?? window.location.pathname;
+        window.history.replaceState(window.history.state, "", cleanUrl);
+        router.refresh();
+
+        const key = `morrow:auth:email-updated:${user.id}:${emailUpdatedEvent}`;
+        let alreadyShown = false;
+        try {
+          alreadyShown = window.localStorage.getItem(key) === "shown";
+          if (!alreadyShown) window.localStorage.setItem(key, "shown");
+        } catch {
+          // The ref prevents duplicate effects if browser storage is unavailable.
+        }
+        if (!alreadyShown) toast({ type: "success", title: "Email updated" });
+      } catch {
+        handledEmailUpdated.current = false;
+        setFeedback({
+          kind: "error",
+          text: "We couldn’t verify the updated email yet. Try again to refresh your account details.",
+        });
+      }
+    })();
+  }, [emailChangeCleanUrl, emailUpdatedEvent, router, toast, user.id]);
 
   useEffect(() => {
     if (
@@ -173,17 +276,18 @@ export function YouAccount({
       return;
     }
     if (kind === "email") {
-      setFeedback({
-        kind: "success",
-        title: "Email change requested",
-        text: "Follow the confirmation instructions sent by email. Your current email stays shown until the change is confirmed.",
-      });
+      setFeedback(null);
+      setLocalPendingRequest(true);
+      writeEmailChangeStage(pendingStageKey, "both-inboxes");
       reset({ email: "", password: "", confirmPassword: "" });
     } else {
-      toast({ type: "success", title: "Password updated" });
       reset({ email: "", password: "", confirmPassword: "" });
     }
     setDialog(null);
+    toast({
+      type: "success",
+      title: kind === "email" ? "Email change requested" : "Password updated",
+    });
     router.refresh();
   }
 
@@ -317,7 +421,14 @@ export function YouAccount({
             <p className="mt-1 text-sm text-muted-foreground">
               The email you use to sign in.
             </p>
-            <p className="mt-3 break-all text-sm">{user.email}</p>
+            <p className="mt-3 break-all text-sm">{accountEmail}</p>
+            {pendingEmailChange && (
+              <p role="status" className="mt-2 text-sm leading-6 text-muted-foreground">
+                {pendingEmailStage === "other-inbox"
+                  ? "Confirm the link in your other inbox to finish."
+                  : "Check both inboxes to confirm your new email."}
+              </p>
+            )}
           </div>
           <Button
             variant="secondary"
@@ -439,7 +550,7 @@ export function YouAccount({
           {dialog === "email" ? (
             <div className="space-y-2 text-sm">
               <p className="font-medium">Current email</p>
-              <p className="break-all text-muted-foreground">{user.email}</p>
+              <p className="break-all text-muted-foreground">{accountEmail}</p>
             </div>
           ) : null}
           {dialog === "email" ? (
