@@ -13,6 +13,24 @@ const RECOVERY_COOKIE = "morrow-auth-recovery"
 const LINK_COOKIE = "morrow-google-link-user"
 const EMAIL_UPDATED_COOKIE = "morrow-auth-email-updated"
 
+const SAFE_AUTH_ERROR_CODES = new Set([
+  "otp_expired",
+  "bad_code_verifier",
+  "flow_state_not_found",
+  "invalid_grant",
+  "invalid_request",
+  "access_denied",
+  "user_cancelled_authorize",
+])
+
+function safeAuthErrorCode(code: unknown) {
+  return typeof code === "string" && SAFE_AUTH_ERROR_CODES.has(code) ? code : "unknown"
+}
+
+function logEmailChange(stage: string, details: Record<string, boolean | number | string | null>) {
+  console.info("[auth-callback]", JSON.stringify({ flow: "email-change", stage, ...details }))
+}
+
 function signInError(request: NextRequest) {
   const target = new URL("/sign-in", getCanonicalSiteUrl() ?? request.nextUrl)
   target.searchParams.set("message", "auth-error")
@@ -57,7 +75,18 @@ export async function GET(request: NextRequest) {
   const callbackMessage = url.searchParams.get("message")
   const providerErrorCode = url.searchParams.get("error_code")
   const credential = readAuthCallbackCredential(url.searchParams)
+  if (isEmailChange) {
+    logEmailChange("callback-received", {
+      credentialKind: credential?.kind ?? "none",
+      hasProviderError: Boolean(providerErrorCode || url.searchParams.get("error")),
+      hasIntermediateMessage: callbackMessage === EMAIL_CHANGE_INTERMEDIATE_MESSAGE,
+    })
+  }
   if (isEmailChange && (providerErrorCode || url.searchParams.get("error"))) {
+    logEmailChange("provider-error", {
+      code: safeAuthErrorCode(providerErrorCode),
+      result: providerErrorCode === "otp_expired" ? "link-invalid" : "failed",
+    })
     return emailChangeResult(
       request,
       providerErrorCode === "otp_expired" ? "email-change-link-invalid" : "email-change-failed",
@@ -71,11 +100,21 @@ export async function GET(request: NextRequest) {
   ) {
     const { data: { user }, error } = await supabase.auth.getUser()
     if (!error && isVerifiedEmailChangeIntermediate({ flow, type: otpType, message: callbackMessage, user })) {
+      logEmailChange("intermediate-confirmation-verified", {
+        userPresent: Boolean(user),
+        pendingNewEmail: Boolean(user?.new_email),
+      })
       return emailChangeResult(request, "email-confirmation-pending")
     }
+    logEmailChange("intermediate-confirmation-unverified", {
+      userPresent: Boolean(user),
+      providerError: Boolean(error),
+      pendingNewEmail: Boolean(user?.new_email),
+    })
     return emailChangeResult(request, "email-change-failed")
   }
   if (isEmailChange && !credential) {
+    logEmailChange("credential-missing", { result: "failed" })
     return emailChangeResult(request, "email-change-failed")
   }
 
@@ -88,6 +127,9 @@ export async function GET(request: NextRequest) {
   const { data: before } = isLinkFlow || isEmailChange
     ? await supabase.auth.getUser()
     : { data: { user: null } }
+  if (isEmailChange) {
+    logEmailChange("pre-exchange-session", { userPresent: Boolean(before.user) })
+  }
 
   let credentialExchanged = false
 
@@ -95,6 +137,10 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(credential.code)
     if (error) {
       if (isEmailChange) {
+        logEmailChange("code-exchange-failed", {
+          code: safeAuthErrorCode(error.code),
+          status: typeof error.status === "number" ? error.status : 0,
+        })
         return emailChangeResult(
           request,
           error.code === "otp_expired" ? "email-change-link-invalid" : "email-change-failed",
@@ -103,10 +149,15 @@ export async function GET(request: NextRequest) {
       return signInError(request)
     }
     credentialExchanged = true
+    if (isEmailChange) logEmailChange("code-exchanged", { success: true })
   } else if (credential?.kind === "token-hash") {
     const { error } = await supabase.auth.verifyOtp({ token_hash: credential.tokenHash, type: credential.type })
     if (error) {
       if (isEmailChange) {
+        logEmailChange("token-verification-failed", {
+          code: safeAuthErrorCode(error.code),
+          status: typeof error.status === "number" ? error.status : 0,
+        })
         return emailChangeResult(
           request,
           error.code === "otp_expired" ? "email-change-link-invalid" : "email-change-failed",
@@ -115,12 +166,20 @@ export async function GET(request: NextRequest) {
       return signInError(request)
     }
     credentialExchanged = true
+    if (isEmailChange) logEmailChange("token-verified", { success: true })
   } else {
     if (isEmailChange) return emailChangeResult(request, "email-change-failed")
     return signInError(request)
   }
 
   const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (isEmailChange) {
+    logEmailChange("post-exchange-session", {
+      userPresent: Boolean(user),
+      providerError: Boolean(userError),
+      pendingNewEmail: Boolean(user?.new_email),
+    })
+  }
   if (userError || !user) {
     if (flow === "signup" || otpType === "signup") {
       const confirmed = new URL("/sign-in?message=confirmed", getCanonicalSiteUrl() ?? request.nextUrl)
@@ -137,9 +196,11 @@ export async function GET(request: NextRequest) {
 
   if (isEmailChange) {
     if (before.user && before.user.id !== user.id) {
+      logEmailChange("identity-mismatch", { previousUserPresent: true, sameUser: false })
       return emailChangeResult(request, "email-change-failed")
     }
     if (user.new_email) {
+      logEmailChange("confirmation-still-pending", { pendingNewEmail: true })
       return emailChangeResult(request, "email-confirmation-pending")
     }
     if (isVerifiedEmailChangeCompletion({
@@ -149,8 +210,15 @@ export async function GET(request: NextRequest) {
       beforeUser: before.user,
       user,
     })) {
+      logEmailChange("email-change-complete", { sameUser: before.user?.id === user.id, pendingNewEmail: false })
       return emailChangeResult(request, "email-updated", user.id)
     }
+    logEmailChange("completion-not-verified", {
+      previousUserPresent: Boolean(before.user),
+      sameUser: before.user?.id === user.id,
+      credentialExchanged,
+      pendingNewEmail: Boolean(user.new_email),
+    })
     return emailChangeResult(request, "email-change-failed")
   }
 

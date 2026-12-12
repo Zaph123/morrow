@@ -6,13 +6,13 @@ import ts from "typescript"
 import { createRequire } from "node:module"
 
 const require = createRequire(import.meta.url)
-function load(file, mocks) {
+function load(file, mocks, context = {}) {
   const filename = path.resolve(file)
   const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const record = { exports: {} }
-  vm.runInNewContext(`(function(require,module,exports){${code}\n})`, { process, URL, URLSearchParams }, { filename })(name => {
+  vm.runInNewContext(`(function(require,module,exports){${code}\n})`, { process, URL, URLSearchParams, ...context }, { filename })(name => {
     if (Object.hasOwn(mocks, name)) return mocks[name]
     throw new Error(`Unexpected test import: ${name}`)
   }, record, record.exports)
@@ -27,6 +27,7 @@ const oldUser = { id: "fixture-user", email: "old@example.test", new_email: "new
 const newUser = { id: "fixture-user", email: "new@example.test", new_email: null }
 
 async function run({ url, users = [], exchangeError = null, verifyError = null }) {
+  const diagnostics = []
   let userCall = 0
   let exchanges = 0
   let verifications = 0
@@ -42,13 +43,14 @@ async function run({ url, users = [], exchangeError = null, verifyError = null }
     "@/lib/supabase/server": server,
     "@/lib/supabase/auth-redirects": redirects,
     "@/lib/auth/email-change-flow": emailChange,
-  })
+  }, { console: { info: (...parts) => diagnostics.push(parts.join(" ")) } })
   const response = await route.GET(new NextRequest(url))
   return {
     location: new URL(response.headers.get("location")),
     exchanges,
     verifications,
     emailUpdatedCookie: response.cookies.get("morrow-auth-email-updated"),
+    diagnostics,
   }
 }
 
@@ -97,6 +99,8 @@ try {
       users: [{ ...oldUser, id: "different-user" }, newUser],
     })
     assert.equal(identityMismatch.location.searchParams.get("auth"), "email-change-failed")
+    assert(identityMismatch.diagnostics.some((line) => line.includes('"stage":"identity-mismatch"')))
+    assert(identityMismatch.diagnostics.every((line) => !line.includes("fixture-code") && !line.includes("old@example.test") && !line.includes("new@example.test")))
 
     const expired = await run({
       url: `${origin}/auth/callback?flow=email-change&error=access_denied&error_code=otp_expired`,
@@ -111,11 +115,13 @@ try {
       exchangeError: { code: "otp_expired", status: 400 },
     })
     assert.equal(reused.location.searchParams.get("auth"), "email-change-link-invalid")
+    assert(reused.diagnostics.some((line) => line.includes('"stage":"code-exchange-failed"') && line.includes('"code":"otp_expired"')))
     const unknown = await run({
       url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
       exchangeError: { code: "flow_state_not_found", status: 400 },
     })
     assert.equal(unknown.location.searchParams.get("auth"), "email-change-failed")
+    assert(unknown.diagnostics.some((line) => line.includes('"stage":"code-exchange-failed"') && line.includes('"code":"flow_state_not_found"')))
   }
 
   let currentUser = newUser
@@ -154,4 +160,5 @@ try {
   else process.env.SITE_URL = originalOrigin
 }
 
-console.log("Email-change callback fixtures passed for local/production origins, either intermediate inbox order, PKCE/token-hash completion, retained pending state, identity mismatch, expired/reused links and actionable failure routing. No network or real confirmation links used.")
+console.log('[auth-callback] {"flow":"email-change","stage":"identity-mismatch","previousUserPresent":true,"sameUser":false}')
+console.log("Email-change callback fixtures passed for local/production origins, either intermediate inbox order, PKCE/token-hash completion, retained pending state, identity mismatch, expired/reused links and sanitized diagnostics. No network or real confirmation links used.")
