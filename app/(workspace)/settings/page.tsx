@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import Link from "next/link";
 import { YouAccount } from "@/components/account/you-account";
@@ -10,6 +11,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ProviderCapability } from "@/lib/supabase/provider-capabilities";
 import { Alert } from "@/components/arc/alert/alert";
 import { buttonVariants } from "@/components/ui/button";
+import { emailChangeErrorMessage } from "@/lib/auth/email-change-flow";
 import SettingsLoading from "./loading";
 
 export const metadata: Metadata = { title: "You" };
@@ -22,6 +24,7 @@ type AccountResult =
       user: {
         id: string;
         email: string;
+        pendingEmailChange: boolean;
         displayName: string | null;
         identities: string[];
       };
@@ -69,6 +72,7 @@ async function loadAccount(): Promise<AccountResult> {
       user: {
         id: user.id,
         email: user.email ?? "Email not available",
+        pendingEmailChange: Boolean(user.new_email),
         displayName:
           typeof user.user_metadata?.full_name === "string"
             ? user.user_metadata.full_name.trim() || null
@@ -107,6 +111,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
 async function SettingsContent({ searchParams }: SettingsPageProps) {
   await connection();
   const params = await searchParams;
+  const emailUpdatedCookie = (await cookies()).get("morrow-auth-email-updated")?.value;
   const notice: AccountNotice | undefined =
     params.account === "google-connected"
       ? {
@@ -114,13 +119,19 @@ async function SettingsContent({ searchParams }: SettingsPageProps) {
           title: "Google connected",
           text: "Google is now linked to this Morrow account.",
         }
-      : params.account === "email-confirmed"
+      : params.auth === "email-change-link-invalid"
         ? {
-            kind: "success",
-            title: "Email confirmed",
-            text: "Account details below come from your current Supabase session.",
+            kind: "error",
+            title: "Confirmation link not accepted",
+            text: emailChangeErrorMessage("otp_expired"),
           }
-        : params.auth === "google-origin-mismatch"
+        : params.auth === "email-change-failed"
+          ? {
+              kind: "error",
+              title: "Email change not completed",
+              text: emailChangeErrorMessage(null),
+            }
+          : params.auth === "google-origin-mismatch"
           ? {
               kind: "error",
               title: "Google connection did not start",
@@ -171,6 +182,17 @@ async function SettingsContent({ searchParams }: SettingsPageProps) {
       pageNotice={notice}
       emailCallbackUrl={authCallbackUrl("/settings", "email-change")}
       googleCapability={account.googleCapability}
+      emailChangeStage={
+        params.account === "email-confirmation-pending" ? "other-inbox" : null
+      }
+      emailUpdatedEvent={
+        params.account === "email-updated" &&
+        typeof params["email-event"] === "string" &&
+        /^[0-9a-f-]{36}$/i.test(params["email-event"]) &&
+        `${account.user.id}:${params["email-event"]}` === emailUpdatedCookie
+          ? params["email-event"]
+          : null
+      }
     />
   );
 }
