@@ -26,7 +26,7 @@ const originalOrigin = process.env.SITE_URL
 const oldUser = { id: "fixture-user", email: "old@example.test", new_email: "new@example.test" }
 const newUser = { id: "fixture-user", email: "new@example.test", new_email: null }
 
-async function run({ url, users = [], exchangeError = null, verifyError = null }) {
+async function run({ url, users = [], exchangeError = null, verifyError = null, cookie }) {
   const diagnostics = []
   let userCall = 0
   let exchanges = 0
@@ -44,12 +44,15 @@ async function run({ url, users = [], exchangeError = null, verifyError = null }
     "@/lib/supabase/auth-redirects": redirects,
     "@/lib/auth/email-change-flow": emailChange,
   }, { console: { info: (...parts) => diagnostics.push(parts.join(" ")) } })
-  const response = await route.GET(new NextRequest(url))
+  const response = await route.GET(new NextRequest(url, {
+    headers: cookie ? { cookie } : undefined,
+  }))
   return {
     location: new URL(response.headers.get("location")),
     exchanges,
     verifications,
     emailUpdatedCookie: response.cookies.get("morrow-auth-email-updated"),
+    pendingEmailChangeCookie: response.cookies.get("morrow-auth-email-change-pending"),
     diagnostics,
   }
 }
@@ -68,6 +71,25 @@ try {
       assert.equal(intermediate.location.pathname, "/settings")
       assert.equal(intermediate.location.searchParams.get("account"), "email-confirmation-pending")
       assert.equal(intermediate.exchanges, 0)
+      assert.equal(intermediate.pendingEmailChangeCookie?.httpOnly, true)
+
+      const completedBeforeCallback = await run({
+        url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
+        users: [newUser, newUser],
+        cookie: `morrow-auth-email-change-pending=${intermediate.pendingEmailChangeCookie.value}`,
+      })
+      assert.equal(completedBeforeCallback.location.searchParams.get("account"), "email-updated")
+      assert.equal(completedBeforeCallback.emailUpdatedCookie?.httpOnly, true)
+      assert.equal(completedBeforeCallback.pendingEmailChangeCookie?.maxAge, 0)
+      assert(completedBeforeCallback.diagnostics.some((line) => line.includes('"stage":"completion-verified-from-pending-transition"')))
+
+      const mismatchedPendingTransition = await run({
+        url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
+        users: [newUser, { ...newUser, id: "another-fixture-user" }],
+        cookie: `morrow-auth-email-change-pending=${intermediate.pendingEmailChangeCookie.value}`,
+      })
+      assert.equal(mismatchedPendingTransition.location.searchParams.get("auth"), "email-change-failed")
+      assert.equal(mismatchedPendingTransition.emailUpdatedCookie, undefined)
 
       const completeFromCode = await run({
         url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
@@ -94,6 +116,12 @@ try {
     })
     assert.equal(stillPendingAfterCredential.location.searchParams.get("account"), "email-confirmation-pending")
 
+    const unchangedAfterCredential = await run({
+      url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
+      users: [{ id: oldUser.id, email: oldUser.email, new_email: null }, { id: oldUser.id, email: oldUser.email, new_email: null }],
+    })
+    assert.equal(unchangedAfterCredential.location.searchParams.get("auth"), "email-change-failed")
+
     const identityMismatch = await run({
       url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
       users: [{ ...oldUser, id: "different-user" }, newUser],
@@ -119,9 +147,28 @@ try {
     const unknown = await run({
       url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
       exchangeError: { code: "flow_state_not_found", status: 400 },
+      users: [oldUser, newUser],
     })
-    assert.equal(unknown.location.searchParams.get("auth"), "email-change-failed")
+    assert.equal(unknown.location.searchParams.get("account"), "email-updated")
+    assert(unknown.emailUpdatedCookie)
     assert(unknown.diagnostics.some((line) => line.includes('"stage":"code-exchange-failed"') && line.includes('"code":"flow_state_not_found"')))
+    assert(unknown.diagnostics.some((line) => line.includes('"stage":"exchange-failed-but-change-verified"')))
+
+    const failedAndUnchanged = await run({
+      url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
+      exchangeError: { code: "provider_specific_safe_code", status: 400 },
+      users: [oldUser, oldUser],
+    })
+    assert.equal(failedAndUnchanged.location.searchParams.get("auth"), "email-change-failed")
+    assert.equal(failedAndUnchanged.emailUpdatedCookie, undefined)
+    assert(failedAndUnchanged.diagnostics.some((line) => line.includes('"code":"provider_specific_safe_code"')))
+
+    const failedAndDifferentIdentity = await run({
+      url: `${origin}/auth/callback?flow=email-change&code=fixture-code`,
+      exchangeError: { code: "flow_state_not_found", status: 400 },
+      users: [oldUser, { ...newUser, id: "another-fixture-user" }],
+    })
+    assert.equal(failedAndDifferentIdentity.location.searchParams.get("auth"), "email-change-failed")
   }
 
   let currentUser = newUser
@@ -160,5 +207,5 @@ try {
   else process.env.SITE_URL = originalOrigin
 }
 
-console.log('[auth-callback] {"flow":"email-change","stage":"identity-mismatch","previousUserPresent":true,"sameUser":false}')
-console.log("Email-change callback fixtures passed for local/production origins, either intermediate inbox order, PKCE/token-hash completion, retained pending state, identity mismatch, expired/reused links and sanitized diagnostics. No network or real confirmation links used.")
+console.log('[auth-callback] {"flow":"email-change","stage":"completion-verified-from-pending-transition","sameUser":true,"pendingNewEmail":false}')
+console.log("Email-change callback fixtures passed for local/production origins, either intermediate inbox order, PKCE/token-hash completion, same-session verified transition, pending/unchanged/mismatched-user failures, expired/reused links and sanitized diagnostics. No network or real confirmation links used.")

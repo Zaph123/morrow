@@ -197,6 +197,80 @@ test("recovery request uses the configured local callback without sending email"
   await expect(page.getByText("If an account uses this email, check your inbox for a reset link.")).toBeVisible();
 });
 
+test("unconfirmed sign-in exposes a guarded resend action with success and throttle feedback", async ({ page, baseURL }) => {
+  let resendCalls = 0;
+  let resendBody: Record<string, unknown> | undefined;
+  let resendRedirectTo: string | null = null;
+  let releaseFirst: (() => void) | undefined;
+  await page.route("**/auth/v1/**", async route => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.pathname.endsWith("/token")) {
+      return route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        headers: { "X-Supabase-Api-Version": "2024-01-01" },
+        body: JSON.stringify({ code: "email_not_confirmed", error_code: "email_not_confirmed", msg: "Email not confirmed" }),
+      });
+    }
+    if (requestUrl.pathname.endsWith("/resend")) {
+      resendCalls++;
+      resendBody = JSON.parse(route.request().postData() ?? "{}") as Record<string, unknown>;
+      resendRedirectTo = requestUrl.searchParams.get("redirect_to");
+      if (resendCalls === 1) {
+        await new Promise<void>(resolve => { releaseFirst = resolve; });
+        return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+      }
+      return route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        headers: { "X-Supabase-Api-Version": "2024-01-01" },
+        body: JSON.stringify({ code: "over_email_send_rate_limit", error_code: "over_email_send_rate_limit", msg: "private provider diagnostic" }),
+      });
+    }
+    return route.abort();
+  });
+
+  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
+  await readyForm(page);
+  const email = page.getByLabel("Email", { exact: true });
+  await email.fill("unconfirmed@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const authRegion = page.getByRole("region", { name: "Sign in to Morrow." });
+  const feedback = authRegion.getByRole("alert");
+  await expect(feedback).toContainText("Confirm your email before signing in");
+  await expect(feedback).toContainText("request another confirmation email");
+  const resend = page.getByRole("button", { name: "Resend confirmation email" });
+  await expect(resend).toBeVisible();
+  await expect(email).toHaveValue("unconfirmed@example.test");
+
+  await resend.evaluate(button => {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  const sending = page.getByRole("button", { name: "Sending confirmation email…" });
+  await expect(sending).toBeDisabled();
+  await expect(authRegion.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+  await expect.poll(() => resendCalls).toBe(1);
+  expect(resendBody).toMatchObject({ type: "signup", email: "unconfirmed@example.test" });
+  const callback = new URL(resendRedirectTo!);
+  expect(callback.origin).toBe(new URL(baseURL!).origin);
+  expect(callback.pathname).toBe("/auth/callback");
+
+  releaseFirst?.();
+  await expect(page.getByText("Check your inbox for a confirmation email. Follow the link to finish creating your account.")).toBeVisible();
+  await expect(resend).toBeEnabled();
+  await resend.click();
+  await expect(feedback).toHaveText("We can’t send another confirmation email yet. Please try again later.");
+  await expect(resend).toBeEnabled();
+  await expect(email).toHaveValue("unconfirmed@example.test");
+  expect(resendCalls).toBe(2);
+  expect(await page.locator('[data-variant="inline"][role="alert"]').textContent()).not.toContain("private provider diagnostic");
+  await email.fill("different@example.test");
+  await expect(resend).toBeHidden();
+  await expect(feedback).toHaveCount(0);
+});
+
 test("structured auth errors distinguish throttling, network and unknown failures", () => {
   for (const task of ["reset", "account"] as const) expect(authErrorMessage({ code: "same_password", status: 422 }, task)).toBe("Choose a password different from your current one.");
   expect(authErrorMessage({ code: "weak_password" }, "reset")).toContain("security requirements");

@@ -46,6 +46,32 @@ export function isVerifiedEmailChangeCompletion(input: {
   );
 }
 
+export function isVerifiedEmailChangeReconciliation(input: {
+  flow: string | null;
+  type: string | null;
+  beforeUser: EmailChangeUserState | null;
+  user: EmailChangeUserState | null;
+}) {
+  const beforeUser = input.beforeUser;
+  const user = input.user;
+  if (
+    !isEmailChangeFlow(input.flow, input.type) ||
+    !beforeUser?.id ||
+    beforeUser.id !== user?.id ||
+    !beforeUser.new_email ||
+    !user.email ||
+    user.new_email
+  ) {
+    return false;
+  }
+
+  const normalizeEmail = (email: string) => email.trim().toLowerCase();
+  return (
+    normalizeEmail(beforeUser.new_email) === normalizeEmail(user.email) &&
+    Boolean(beforeUser.email && normalizeEmail(beforeUser.email) !== normalizeEmail(user.email))
+  );
+}
+
 export function emailChangeErrorMessage(code: string | null) {
   if (code === "otp_expired") {
     return "That confirmation link can’t be used. Request a new email change from Account settings.";

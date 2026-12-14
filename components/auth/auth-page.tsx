@@ -83,6 +83,8 @@ export function AuthPage({
       : null,
   );
   const [accepted, setAccepted] = useState(false);
+  const [resending, setResending] = useState(false);
+  const resendPending = useRef(false);
   const [resetComplete, setResetComplete] = useState(false);
   const completionHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -255,6 +257,9 @@ export function AuthPage({
         });
         return;
       }
+      if (mode === "sign-in" && code === "email_not_confirmed") {
+        setAccepted(true);
+      }
       setFeedback({ kind: "error", text: authErrorMessage(error, mode) });
     } finally {
       setBusy(false);
@@ -262,9 +267,17 @@ export function AuthPage({
   }
 
   async function resendConfirmation() {
+    if (resendPending.current || busy || isSubmitting) return;
     const supabase = createSupabaseBrowserClient();
-    if (!supabase || !callbackUrl) return;
-    setBusy(true);
+    if (!supabase || !callbackUrl) {
+      setFeedback({
+        kind: "error",
+        text: "Confirmation emails are unavailable right now. Please try again later.",
+      });
+      return;
+    }
+    resendPending.current = true;
+    setResending(true);
     setFeedback(null);
     try {
       const { error } = await supabase.auth.resend({
@@ -277,7 +290,8 @@ export function AuthPage({
     } catch (error) {
       setFeedback({ kind: "error", text: authErrorMessage(error, "resend") });
     } finally {
-      setBusy(false);
+      resendPending.current = false;
+      setResending(false);
     }
   }
 
@@ -394,6 +408,10 @@ export function AuthPage({
                   {...register("email", {
                     required: "Enter your email address.",
                     validate: value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) || "Enter an email address in the format you@example.com.",
+                    onChange: () => {
+                      setAccepted(false);
+                      setFeedback(null);
+                    },
                   })}
                   className="min-h-11"
                 />
@@ -492,7 +510,7 @@ export function AuthPage({
             <Button
               type="submit"
               className="min-h-11 w-full font-semibold"
-              disabled={busy || isSubmitting || !configured || (isReset && !recoveryAvailable)}
+              disabled={busy || resending || isSubmitting || !configured || (isReset && !recoveryAvailable)}
             >
               {busy
                 ? mode === "sign-in"
@@ -504,15 +522,16 @@ export function AuthPage({
                       : "Updating…"
                 : submitLabel}
             </Button>
-            {accepted && mode === "sign-up" && (
+            {accepted && (mode === "sign-up" || mode === "sign-in") && (
               <Button
                 type="button"
                 variant="secondary"
                 className="min-h-11 w-full"
-                disabled={busy || isSubmitting || !configured}
+                disabled={busy || isSubmitting || resending || !configured}
+                aria-busy={resending}
                 onClick={resendConfirmation}
               >
-                Resend confirmation email
+                {resending ? "Sending confirmation email…" : "Resend confirmation email"}
               </Button>
             )}
           </form>
